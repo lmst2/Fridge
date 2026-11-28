@@ -29,6 +29,9 @@
 --   deadline     earliest tick anything it holds spoils
 --   primed       has completed a real read since it was (re)created
 --   count        item total at the last walk, for the large-factory skip
+--   slot_state   per-slot {name, count, spoil_tick} baseline (containers)
+--   stack_state  held-stack {name, count, spoil_tick} baseline (inserters)
+--   powered      previous warehouse proxy power-threshold state
 -- }
 --
 -- @module script.scheduler
@@ -89,6 +92,7 @@ local function default_state()
         probe_index = {}, -- ...unit_number/surface -> ring position
         probe_acc = 0,    -- fractional probes owed to the current tick
         probe_cursor = 1, -- next ring position to ask
+        warehouse_index = {}, -- unit_number -> first scheduler entry for power sampling
     }
 end
 
@@ -97,7 +101,20 @@ function scheduler.reset_state()
 end
 
 function scheduler.init_state()
-    if not storage.queue then scheduler.reset_state() end
+    if not storage.queue then
+        scheduler.reset_state()
+        return
+    end
+
+    if not storage.warehouse_index then
+        storage.warehouse_index = {}
+        for _, entry in pairs(storage.queue) do
+            if entry.kind == "warehouse"
+                and (entry.from == nil or entry.from == 1) then
+                storage.warehouse_index[entry.uid or entry.key] = entry.key
+            end
+        end
+    end
 end
 
 ---- Due-order heap ----
@@ -272,6 +289,11 @@ function scheduler.queue_add(entry)
     storage.index[entry.key] = #queue
     storage.total_work = storage.total_work + entry.work
 
+    if entry.kind == "warehouse" and (entry.from == nil or entry.from == 1) then
+        storage.warehouse_index = storage.warehouse_index or {}
+        storage.warehouse_index[entry.uid or entry.key] = entry.key
+    end
+
     -- First visit within PERIOD_MIN, so a freshly stocked container's real
     -- deadline is learned before anything short-lived inside it can spoil -
     -- inheriting a large factory's long global period here could let a
@@ -347,6 +369,13 @@ function scheduler.queue_remove(key)
     storage.total_work = storage.total_work - entry.work
     storage.demand = storage.demand - (entry.rate or 0)
     storage.index[key] = nil
+
+    if entry.kind == "warehouse" and storage.warehouse_index then
+        local uid = entry.uid or entry.key
+        if storage.warehouse_index[uid] == key then
+            storage.warehouse_index[uid] = nil
+        end
+    end
 
     if position ~= last then
         queue[position] = queue[last]

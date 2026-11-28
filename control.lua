@@ -20,6 +20,8 @@ local executor = require("script.executor")
 
 local floor = math.floor
 
+local PRESERVATION_STATE_VERSION = 1
+
 ---- Tracked entities ----
 
 -- One descriptor per prototype this mod preserves. Everything else derives
@@ -110,12 +112,14 @@ local function track(entity)
     end
 
     if not spec.inventory then
-        scheduler.queue_add {
+        local entry = {
             key = entity.unit_number,
             kind = spec.kind,
             entity = entity,
             full_freeze = spec.full_freeze or false,
+            stack_state_ready = spec.kind == "inserter",
         }
+        scheduler.queue_add(entry)
         return
     end
 
@@ -137,7 +141,7 @@ local function track(entity)
     for chunk = 0, floor((slots - 1) / max_slots) do
         local from = chunk * max_slots + 1
         local to = from + max_slots - 1
-        scheduler.queue_add {
+        local entry = {
             key = scheduler.chunk_key(entity.unit_number, chunk),
             kind = spec.kind,
             entity = entity,
@@ -148,6 +152,14 @@ local function track(entity)
             from = from,
             to = to < slots and to or slots,
         }
+        if spec.kind == "container" or spec.kind == "warehouse" then
+            entry.slot_state = {}
+            entry.slot_state_ready = true
+        end
+        if spec.kind == "warehouse" and from == 1 then
+            entry.powered = proxy.energy > config.WAREHOUSE_ENERGY
+        end
+        scheduler.queue_add(entry)
     end
 
     if config.probes_on then
@@ -234,8 +246,9 @@ end
 -- player action touches one container, where priming in bulk would hand back
 -- the very stall this scheduler exists to avoid.
 --
--- `last` is deliberately untouched - recovery is derived from it, and winding
--- it back would grant preservation the container did not earn.
+-- `last` is deliberately untouched. The executor compares slot signatures
+-- on the next walk and does not preserve a changed stack for the interval
+-- before it was observed.
 --
 -- @function OnPlayerMovedItems
 local function OnPlayerMovedItems(event)
@@ -256,11 +269,42 @@ local function OnPlayerMovedItems(event)
     end
 end
 
+--- Reset timing data when code is updated without an info.json version change.
+-- This also covers development copies where Factorio does not raise
+-- on_configuration_changed for a same-version source edit.
+local function reset_preservation_timing(tick)
+    executor.reset_rate_history(tick)
+    for _, entry in pairs(storage.queue) do
+        entry.last = tick
+        entry.count = nil
+        if entry.kind == "container" or entry.kind == "warehouse" then
+            entry.slot_state = {}
+            entry.slot_state_ready = false
+        elseif entry.kind == "inserter" then
+            entry.stack_state = nil
+            entry.stack_state_ready = false
+        end
+        if entry.kind == "warehouse" then
+            local proxy = entry.proxy
+            entry.powered = proxy and proxy.valid
+                and proxy.energy > config.WAREHOUSE_ENERGY or false
+        end
+    end
+end
+
 --- @function OnTick
 local function OnTick(event)
-    if config.freeze_rates == 1 then return end
-    scheduler.tick(event.tick, executor.process_entry)
+    scheduler.init_state()
+    local history = storage.freeze_rate_history
+    if storage.preservation_state_version ~= PRESERVATION_STATE_VERSION
+        or not history or #history == 0 then
+        storage.preservation_state_version = PRESERVATION_STATE_VERSION
+        reset_preservation_timing(event.tick)
+    end
+    executor.ensure_rate_history(event.tick)
+    executor.check_warehouse_power(event.tick)
     if config.probes_on then executor.run_probes(event.tick) end
+    scheduler.tick(event.tick, executor.process_entry)
 end
 
 --- @function OnSurfaceRenamed
@@ -305,8 +349,19 @@ local function sync_probes()
 end
 
 --- @function OnSettingsChanged
-local function OnSettingsChanged()
+local function OnSettingsChanged(event)
+    local previous_rate = config.freeze_rates
     config.refresh()
+
+    if previous_rate ~= config.freeze_rates then
+        local tick = event and event.tick or game.tick
+        executor.record_rate_change(tick, previous_rate, config.freeze_rates)
+        for _, entry in pairs(storage.queue) do
+            entry.count = nil
+            scheduler.expedite(entry, tick)
+        end
+    end
+
     sync_probes()
 end
 
@@ -314,21 +369,23 @@ end
 
 --- Rebuild the queue from scratch by scanning every surface.
 --
--- Knowledge already paid for is not destroyed with the queue. Deadlines and
--- last-visit ticks are harvested by key before the reset and seeded back
--- afterwards: an item that survived an old power outage may sit at a few
--- dozen ticks of remaining life, held there by deadline scheduling, forever -
--- rebuild amnesia plus the bulk-arrival stagger would let exactly that item
--- rot before its first staggered look. Seeded entries whose deadline is near
--- are expedited ahead of the stagger (expedite's guard skips the rest), and
--- seeding `last` keeps recovery continuous across the update instead of
--- silently dropping up to one period of it.
-local function init_entities()
+-- Retain deadlines, last-visit ticks and slot signatures across ordinary
+-- configuration changes. A storage-schema migration resets timing baselines
+-- because older saves have no slot signatures or rate history. Warehouse
+-- timing always restarts because its power proxy is recreated.
+local function init_entities(reset_timing)
     local memory = {}
     if storage.queue then
         for _, entry in pairs(storage.queue) do
             if entry.kind ~= "probe" then
-                memory[entry.key] = { deadline = entry.deadline, last = entry.last }
+                memory[entry.key] = {
+                    deadline = entry.deadline,
+                    last = entry.last,
+                    slot_state = entry.slot_state,
+                    slot_state_ready = entry.slot_state_ready,
+                    stack_state = entry.stack_state,
+                    stack_state_ready = entry.stack_state_ready,
+                }
             end
         end
     end
@@ -353,9 +410,53 @@ local function init_entities()
         local known = memory[entry.key]
         if known then
             entry.deadline = known.deadline
-            if known.last and known.last < entry.last then
+
+            if entry.kind == "warehouse" then
+                if reset_timing or not known.slot_state_ready then
+                    entry.slot_state = {}
+                    entry.slot_state_ready = false
+                else
+                    entry.slot_state = known.slot_state or {}
+                    entry.slot_state_ready = true
+                end
+                -- The power proxy was recreated above. Start a new power
+                -- interval rather than crediting time before that proxy existed.
+                entry.last = now
+                entry.powered = entry.proxy and entry.proxy.valid
+                    and entry.proxy.energy > config.WAREHOUSE_ENERGY or false
+
+            elseif entry.kind == "container" then
+                if reset_timing or not known.slot_state_ready then
+                    entry.slot_state = {}
+                    entry.slot_state_ready = false
+                    entry.last = now
+                else
+                    entry.slot_state = known.slot_state or {}
+                    entry.slot_state_ready = true
+                    if known.last and known.last < entry.last then
+                        entry.last = known.last
+                    end
+                end
+
+            elseif entry.kind == "inserter" then
+                if reset_timing or not known.stack_state_ready then
+                    entry.stack_state = nil
+                    entry.stack_state_ready = false
+                    entry.last = now
+                else
+                    entry.stack_state = known.stack_state
+                    entry.stack_state_ready = true
+                    if known.last and known.last < entry.last then
+                        entry.last = known.last
+                    end
+                end
+
+            elseif reset_timing then
+                entry.last = now
+            elseif known.last and known.last < entry.last then
                 entry.last = known.last
             end
+
             if known.deadline then
                 local when = known.deadline - config.SAFETY
                 if when < now then when = now end
@@ -363,6 +464,23 @@ local function init_entities()
             end
         end
     end
+end
+
+--- Initialise or migrate the preservation timing data stored in the save.
+-- The first version with slot snapshots and rate history cannot reconstruct
+-- those values for existing entries, so it starts their timing baseline now.
+local function migrate_storage()
+    local history = storage.freeze_rate_history
+    local history_missing = not history or #history == 0
+
+    if storage.preservation_state_version == PRESERVATION_STATE_VERSION then
+        executor.ensure_rate_history(game.tick)
+        return history_missing
+    end
+
+    storage.preservation_state_version = PRESERVATION_STATE_VERSION
+    executor.reset_rate_history(game.tick)
+    return true
 end
 
 local function init_events()
@@ -418,12 +536,14 @@ script.on_load(init_events)
 script.on_init(function()
     scheduler.init_state()
     init_events()
-    init_entities()
+    local reset_timing = migrate_storage()
+    init_entities(reset_timing)
 end)
 
 script.on_configuration_changed(function()
     config.refresh()
     scheduler.init_state()
     init_events()
-    init_entities()
+    local reset_timing = migrate_storage()
+    init_entities(reset_timing)
 end)

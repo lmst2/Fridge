@@ -53,21 +53,18 @@ config.SAFETY = 3 * config.PERIOD_MIN
 
 --- Derive the guarantee bounds from the shortest spoil life in this game.
 --
--- Nothing tells a mod that a machine inserted an item, so discovery has two
--- carriers, and correctness rides only on the unconditional one. The
--- heartbeat sees every change - including the count-neutral swaps no cheaper
--- signal can catch - so its period is capped at the widest window the
--- no-spoil promise tolerates for an item entering with half its life:
--- `min_spoil/2 - SAFETY - PERIOD_MIN`. With vanilla items that window (1720
--- ticks) exceeds any refresh-gap setting and the cap never binds; a mod with
--- faster-spoiling items pays a tighter heartbeat, which is that mod's fair
--- price. Count probes are the fast path on top: one cheap question per
--- entity per reaction window catches the common arrival - an inserter or
--- robot putting something in - roughly ten times sooner than a heartbeat,
--- for a cost the budget barely notices, so they run whenever anything in the
--- game can spoil at all. Bulk-arrival staggering is clamped to the same
--- window. Items entering with less than `PERIOD_MIN + queue latency` of life
--- are beyond any polling design; that floor is documented, not defended.
+-- Inventory walks compare per-slot signatures so a detectable changed or
+-- merged stack does not receive recovery for time before it was observed. The heartbeat
+-- bounds how long an unannounced change can wait for that walk, so its period
+-- is capped at the widest window the no-spoil promise tolerates for an item
+-- entering with half its life: min_spoil/2 - SAFETY - PERIOD_MIN. With vanilla
+-- items that window (1720 ticks) exceeds any refresh-gap setting and the cap
+-- never binds; a mod with faster-spoiling items pays a tighter heartbeat.
+-- Count probes are the fast path on top: one cheap question per entity per
+-- reaction window catches common inserter/robot arrivals sooner than a
+-- heartbeat. Bulk-arrival staggering is clamped to the same window. Items
+-- entering with less than PERIOD_MIN + queue latency of life are beyond any
+-- polling design; that floor is documented, not defended.
 local function derive()
     local min_spoil = config.min_spoil
     if not min_spoil then

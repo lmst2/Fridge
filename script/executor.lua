@@ -7,10 +7,11 @@
 -- per slot and costs ~60% more than doing both at once.
 --
 -- Two properties make visiting safe at any time. Recovery is derived from the
--- time actually elapsed since an entry was last visited, so the scheduler may
--- visit whenever it likes without changing how fast anything spoils. And a
--- visit is charged what it really cost rather than a prediction, so an entry
--- that turns out expensive ends the tick instead of overrunning it.
+-- time actually elapsed since an entry was last visited, but it is applied only
+-- to stacks whose slot signature still matches the previous visit. A changed
+-- stack becomes the new baseline without receiving recovery for the interval
+-- before it was observed. And a visit is charged what it really cost rather
+-- than a prediction, so an expensive entry ends the tick instead of overrunning it.
 --
 -- @module script.executor
 
@@ -155,8 +156,14 @@ end
 -- @param cap Optional limit on how many stacks are preserved
 -- @return number Slots examined - the visit's real cost
 -- @return number|nil Earliest tick anything in range spoils
-local function walk(inv, stacks, from, to, recover, tick, cap)
-    if inv.is_empty() then return 1 end
+local function walk(inv, stacks, from, to, recover, tick, cap,
+                    slot_state, slot_state_ready)
+    if inv.is_empty() then
+        if slot_state then
+            for i = from, to do slot_state[i] = nil end
+        end
+        return 1
+    end
 
     local scanned, preserved = to - from + 1, 0
     local deadline
@@ -165,6 +172,11 @@ local function walk(inv, stacks, from, to, recover, tick, cap)
     -- of this loop's total cost - the walk is the one place in the mod where
     -- that is worth the duplicated lines. See preserve_stack for why the
     -- ceiling comes from spoil_percent and not the prototype.
+    --
+    -- A slot only receives recovery when its signature (item name, stack count
+    -- and spoil tick) matches the previous visit. A changed stack may contain
+    -- items inserted after that visit, so it becomes the new baseline without
+    -- receiving recovery for that interval.
     local ceiling = tick - FRESHNESS_MARGIN
 
     for i = from, to do
@@ -173,22 +185,44 @@ local function walk(inv, stacks, from, to, recover, tick, cap)
             stack = inv[i]
             stacks[i] = stack
         end
+
         if stack.valid_for_read then
             local spoils_at = stack.spoil_tick
             if spoils_at > 0 then
-                local share = 1 - stack.spoil_percent
-                if share > 0 then
-                    local limit = ceiling
-                        + floor((spoils_at - tick) / share + 0.5)
-                    if spoils_at < limit then
+                local previous = slot_state and slot_state[i]
+                local unchanged = not slot_state or
+                    (slot_state_ready and previous
+                     and previous.name == stack.name
+                     and previous.count == stack.count
+                     and previous.spoil_tick == spoils_at)
+
+                if unchanged then
+                    local share = 1 - stack.spoil_percent
+                    if share > 0 and spoils_at < ceiling
+                        + floor((spoils_at - tick) / share + 0.5) then
+                        local limit = ceiling
+                            + floor((spoils_at - tick) / share + 0.5)
                         local extended = spoils_at + recover
                         spoils_at = extended < limit and extended or limit
                         stack.spoil_tick = spoils_at
                     end
                 end
+
+                if slot_state then
+                    local state = previous
+                    if not state then
+                        state = {}
+                        slot_state[i] = state
+                    end
+                    state.name = stack.name
+                    state.count = stack.count
+                    state.spoil_tick = spoils_at
+                end
             else
                 spoils_at = nil
+                if slot_state then slot_state[i] = nil end
             end
+
             if spoils_at then
                 if not deadline or spoils_at < deadline then
                     deadline = spoils_at
@@ -199,6 +233,8 @@ local function walk(inv, stacks, from, to, recover, tick, cap)
                     break
                 end
             end
+        elseif slot_state then
+            slot_state[i] = nil
         end
     end
     return scanned, deadline
@@ -213,11 +249,103 @@ end
 -- an entry gets exactly twice the nudge of one visited after 30, so the
 -- effective spoil rate is identical either way. Counting whole freeze_rates
 -- boundaries crossed makes the slowed rate exact without carrying a remainder.
+local function recovery_at_rate(from_tick, to_tick, rate)
+    local elapsed = to_tick - from_tick
+    if elapsed <= 0 then return 0 end
+
+    local aged = floor(to_tick / rate) - floor(from_tick / rate)
+    return elapsed - aged
+end
+
+--- Preserve the rate that applied during each part of an elapsed interval.
+-- Runtime setting changes are recorded as tick/rate boundaries in storage.
+function executor.reset_rate_history(tick)
+    storage.freeze_rate_history = {
+        { tick = tick, rate = config.freeze_rates },
+    }
+end
+
+function executor.record_rate_change(tick, old_rate, new_rate)
+    local history = storage.freeze_rate_history
+    if not history or #history == 0 then
+        history = { { tick = 0, rate = old_rate } }
+        storage.freeze_rate_history = history
+    end
+
+    -- Discard transitions older than every entry's last visit. Keep the rate
+    -- that was active at the oldest outstanding visit as the new baseline.
+    local earliest = tick
+    for _, entry in pairs(storage.queue or {}) do
+        if entry.last and entry.last < earliest then
+            earliest = entry.last
+        end
+    end
+
+    local keep = 1
+    for i = 2, #history do
+        if history[i].tick <= earliest then
+            keep = i
+        else
+            break
+        end
+    end
+
+    if keep > 1 then
+        local trimmed = {}
+        for i = keep, #history do
+            trimmed[#trimmed + 1] = history[i]
+        end
+        history = trimmed
+        storage.freeze_rate_history = history
+    end
+
+    local last = history[#history]
+    if last.tick == tick then
+        last.rate = new_rate
+    else
+        history[#history + 1] = { tick = tick, rate = new_rate }
+    end
+end
+
+function executor.ensure_rate_history(tick)
+    local history = storage.freeze_rate_history
+    if not history or #history == 0 then
+        executor.reset_rate_history(tick)
+    elseif history[#history].rate ~= config.freeze_rates then
+        executor.record_rate_change(tick, history[#history].rate, config.freeze_rates)
+    end
+end
+
+--- Ticks of spoilage to undo, given how long since this entry's last visit.
+-- Rate changes split the interval so a new setting is never applied
+-- retrospectively. Full-freeze entries ignore the ordinary slowdown setting.
 local function recovery_for(entry, elapsed, tick)
     if entry.full_freeze then return elapsed end
-    local rates = config.freeze_rates
-    local aged = floor(tick / rates) - floor((tick - elapsed) / rates)
-    return elapsed - aged
+
+    local from_tick = tick - elapsed
+    local history = storage.freeze_rate_history
+    if not history or #history == 0 then
+        return recovery_at_rate(from_tick, tick, config.freeze_rates)
+    end
+
+    local rate = history[1].rate
+    local cursor = from_tick
+    local recover = 0
+
+    for i = 2, #history do
+        local change = history[i]
+        if change.tick <= cursor then
+            rate = change.rate
+        elseif change.tick < tick then
+            recover = recover + recovery_at_rate(cursor, change.tick, rate)
+            cursor = change.tick
+            rate = change.rate
+        else
+            break
+        end
+    end
+
+    return recover + recovery_at_rate(cursor, tick, rate)
 end
 
 --- How many hub slots one freezing bay grants - the slots it must keep frozen.
@@ -355,7 +483,7 @@ local function process(entry, tick)
     -- holds is one question; reading five hundred slots is five hundred. If
     -- the answer has not moved, the previous reading still stands and the walk
     -- can wait. `last` is left alone, so whichever visit does walk recovers
-    -- the whole skipped interval at once and nothing is lost.
+    -- the whole skipped interval at once.
     --
     -- What is lost meanwhile is display: an untouched spoil_tick means the
     -- freshness bar really does drain until the next walk snaps it back. So
@@ -365,9 +493,9 @@ local function process(entry, tick)
     -- to live is barely deferred at all, and anything near spoiling is not
     -- deferred, which is what keeps the freezer's promise intact.
     --
-    -- The remaining hole is an equal-count swap: one item out and one in
-    -- between two walks reads as unchanged, so a nearly-spoiled newcomer goes
-    -- unnoticed until the next one. Off by default, spelled out in the setting.
+    -- This optional optimisation uses total item count as its cheap change
+    -- signal. A count-neutral replacement can therefore wait until the next
+    -- full walk; it is off by default.
     if config.skip_unchanged and entry.count and entry.deadline then
         local drift = tick - entry.last
         if drift * SKIP_DRIFT < entry.deadline - entry.last
@@ -377,15 +505,24 @@ local function process(entry, tick)
         end
     end
 
-    local elapsed = tick - entry.last
-    if elapsed <= 0 then
-        scheduler.schedule(entry, tick)
-        return 0
+    local slot_state
+    if entry.kind == "container" or entry.kind == "warehouse" then
+        slot_state = entry.slot_state
+        if not slot_state then
+            slot_state = {}
+            entry.slot_state = slot_state
+            entry.slot_state_ready = false
+        end
     end
-    entry.last = tick
 
-    local recover = recovery_for(entry, elapsed, tick)
-    if recover <= 0 then
+    local elapsed = tick - entry.last
+    if elapsed > 0 then entry.last = tick end
+
+    local recover = elapsed > 0 and recovery_for(entry, elapsed, tick) or 0
+    if recover <= 0 and not entry.full_freeze
+        and config.freeze_rates == 1
+        and not (slot_state and not entry.slot_state_ready) then
+        entry.deadline = nil
         scheduler.schedule(entry, tick)
         return 0
     end
@@ -393,7 +530,9 @@ local function process(entry, tick)
     local to = entry.to or #inv
     local scanned, deadline = walk(inv, stacks_for(entry.key),
                                    entry.from or 1, to,
-                                   recover, tick, cap)
+                                   recover, tick, cap,
+                                   slot_state, entry.slot_state_ready)
+    if slot_state then entry.slot_state_ready = true end
     scheduler.set_work(entry, scanned)
     entry.deadline = deadline
     entry.primed = true
@@ -411,18 +550,85 @@ local function process_inserter(entry, tick)
     if not alive(entry) then return 0 end
 
     local elapsed = tick - entry.last
-    if elapsed > 0 then
-        entry.last = tick
-        local recover = recovery_for(entry, elapsed, tick)
-        local held = entry.entity.held_stack
-        if recover > 0 and held and held.valid_for_read then
-            entry.deadline = preserve_stack(held, recover, tick)
-        else
-            entry.deadline = nil
+    if elapsed > 0 then entry.last = tick end
+
+    local held = entry.entity.held_stack
+    local spoils_at
+    local unchanged = false
+
+    if held and held.valid_for_read then
+        local spoil_tick = held.spoil_tick
+        if spoil_tick > 0 then
+            spoils_at = spoil_tick
+            local previous = entry.stack_state
+            unchanged = entry.stack_state_ready and previous
+                and previous.name == held.name
+                and previous.count == held.count
+                and previous.spoil_tick == spoils_at
         end
     end
+
+    local recover = elapsed > 0 and recovery_for(entry, elapsed, tick) or 0
+    if recover > 0 and unchanged then
+        entry.deadline = preserve_stack(held, recover, tick)
+    elseif spoils_at and config.freeze_rates > 1 then
+        -- A newly arrived or changed stack gets no recovery for the interval
+        -- before it was observed, but its real deadline still drives the queue.
+        entry.deadline = spoils_at
+    else
+        entry.deadline = nil
+    end
+
+    if spoils_at then
+        local state = entry.stack_state
+        if not state then
+            state = {}
+            entry.stack_state = state
+        end
+        state.name = held.name
+        state.count = held.count
+        state.spoil_tick = held.spoil_tick
+    else
+        entry.stack_state = nil
+    end
+    entry.stack_state_ready = true
+
     scheduler.schedule(entry, tick)
     return 1
+end
+
+--- Sample every tracked warehouse's energy buffer. A transition resets every
+-- chunk's elapsed-time baseline, so a power cut and restoration between normal
+-- inventory visits cannot be mistaken for continuous powered operation.
+function executor.check_warehouse_power(tick)
+    local index = storage.warehouse_index
+    if not index then return end
+
+    for uid, key in pairs(index) do
+        local entry = scheduler.entry_for(key)
+        local proxy = entry and entry.proxy
+
+        if not (proxy and proxy.valid) then
+            index[uid] = nil
+        else
+            local powered = proxy.energy > config.WAREHOUSE_ENERGY
+            if entry.powered == nil then
+                entry.powered = powered
+            elseif entry.powered ~= powered then
+                entry.powered = powered
+                local keys = scheduler.chunk_keys(uid)
+                for i = 1, #keys do
+                    local chunk = scheduler.entry_for(keys[i])
+                    if chunk then
+                        chunk.last = tick
+                        chunk.deadline = nil
+                        chunk.count = nil
+                        scheduler.expedite(chunk, tick)
+                    end
+                end
+            end
+        end
+    end
 end
 
 ---- Probes ----
@@ -431,11 +637,10 @@ end
 -- last look? A count that went UP means something was inserted by an
 -- inserter, robot or script - the paths no event covers - so the entity's
 -- walk entries are pulled forward to learn the newcomer's deadline within
--- the reaction window instead of a full heartbeat. Removals cannot create
--- spoilage risk and do not fire; a count-neutral swap is invisible here,
--- which is exactly why correctness never rests on probes - the heartbeat's
--- period is capped at the discovery window (config.derive) and catches
--- whatever they miss.
+-- the reaction window instead of a full heartbeat. The inventory walk also
+-- compares per-slot signatures, so detectable count-neutral replacements
+-- are caught when the slot is next visited. Probes are the fast path, not the
+-- correctness mechanism.
 --
 -- Probes are deliberately NOT queue entries. A trip through the due-order
 -- heap costs ~25us of machinery - pop, dispatch, billing, reschedule -
