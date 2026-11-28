@@ -21,9 +21,9 @@ assert(prototypes.item[SPOILABLE_ITEM]
     and prototypes.item[SPOILABLE_ITEM].get_spoil_ticks() > 0,
     "The preservation tests require Space Age and its yumako item")
 
-local fixtures
-local platforms
-local next_position
+local fixtures = {}
+local platforms = {}
+local next_position = 0
 
 local function register_fixture(entity)
     fixtures[#fixtures + 1] = {
@@ -38,6 +38,13 @@ local function create_entity(name)
     local surface = game.surfaces.nauvis
     local target = { x = next_position * 12, y = 0 }
     local position = surface.find_non_colliding_position(name, target, 32, 1)
+    if not position then
+        -- The benchmark creates enough fixtures to leave the test scenario's
+        -- initially generated area. Generate the target chunk before retrying.
+        surface.request_to_generate_chunks(target, 1)
+        surface.force_generate_chunk_requests()
+        position = surface.find_non_colliding_position(name, target, 32, 1)
+    end
     assert(position, "Could not find a position for " .. name)
 
     local entity = surface.create_entity {
@@ -101,6 +108,65 @@ local function create_platform_bay(platform, name, position, quality)
     assert(bay.cargo_bay_connection_owner == platform.hub,
         "Test cargo bay did not connect to its platform hub")
     return register_fixture(bay)
+end
+
+--- Create rolling stock without a build event, so on_train_created must track it.
+local function create_preservation_wagon()
+    local surface = game.surfaces.nauvis
+    local x, y = 1001, 81
+
+    for rail_x = x - 20, x + 20, 2 do
+        local rail = surface.create_entity {
+            name = "straight-rail",
+            position = { x = rail_x, y = y },
+            direction = defines.direction.east,
+            force = game.forces.player,
+        }
+        assert(rail, "Could not create test rail at " .. rail_x)
+        register_fixture(rail)
+    end
+
+    local wagon = surface.create_entity {
+        name = "preservation-wagon",
+        position = { x = x, y = y },
+        direction = defines.direction.east,
+        force = game.forces.player,
+    }
+    assert(wagon, "Could not create preservation wagon on the test rail")
+    register_fixture(wagon)
+
+    local locomotive = surface.create_entity {
+        name = "locomotive",
+        position = { x = x + 6, y = y },
+        direction = defines.direction.east,
+        force = game.forces.player,
+    }
+    assert(locomotive, "Could not create test locomotive")
+    register_fixture(locomotive)
+
+    return wagon
+end
+
+local function fill_inventory(inventory)
+    local filled = 0
+    for i = 1, #inventory do
+        local stack = inventory[i]
+        if not stack.valid_for_read then
+            assert(stack.set_stack { name = SPOILABLE_ITEM, count = 1 },
+                "Could not fill inventory slot " .. i)
+            stack.spoil_tick = game.tick + 10000
+            filled = filled + 1
+        end
+    end
+    return filled
+end
+
+local function probe_for(unit_number)
+    local probes = storage.probes or {}
+    for i = 1, #probes do
+        local probe = probes[i]
+        if probe.uid == unit_number then return i, probe end
+    end
 end
 
 local function add_spoilable_at(inventory, index)
@@ -167,6 +233,14 @@ describe("preservation runtime", function()
         end
         for i = #platforms, 1, -1 do
             if platforms[i].valid then platforms[i].destroy(1) end
+        end
+        local upgrade_unit = storage.preservation_upgrade_test_unit
+        if upgrade_unit then
+            local entity = game.get_entity_by_unit_number(upgrade_unit)
+            if entity and entity.valid then
+                entity.destroy { raise_destroy = true }
+            end
+            storage.preservation_upgrade_test_unit = nil
         end
         config.freeze_rates = DEFAULT_RATE
         executor.reset_rate_history(game.tick)
@@ -429,4 +503,337 @@ describe("preservation runtime", function()
             end)
         end)
     end)
+
+    test("a same-count item replacement becomes a new baseline before preservation resumes", function()
+        assert(prototypes.item.jellynut
+            and prototypes.item.jellynut.get_spoil_ticks() > 0,
+            "The replacement test requires the Space Age jellynut item")
+
+        local fridge = create_entity("refrigerater")
+        local inventory = fridge.get_inventory(defines.inventory.chest)
+        local stack = add_spoilable(inventory)
+        executor.probe_remove(fridge.unit_number)
+
+        after_ticks(22, function()
+            local entry = scheduler.entry_for(fridge.unit_number)
+            assert(entry and entry.slot_state_ready,
+                "The refrigerator did not establish its initial slot baseline")
+
+            assert(stack.set_stack { name = "jellynut", count = 1 },
+                "Could not replace the test stack with jellynut")
+            stack.spoil_tick = game.tick + 10000
+            local replacement_spoil_tick = stack.spoil_tick
+
+            after_ticks(22, function()
+                assert(stack.spoil_tick == replacement_spoil_tick,
+                    "A replacement with a different item name received retroactive preservation")
+
+                after_ticks(22, function()
+                    assert(stack.spoil_tick > replacement_spoil_tick,
+                        "Preservation did not resume after the replacement became the baseline")
+                end)
+            end)
+        end)
+    end)
+
+    test("removing the last spoilable stack clears its slot baseline and deadline", function()
+        local fridge = create_entity("refrigerater")
+        local inventory = fridge.get_inventory(defines.inventory.chest)
+        local stack = add_spoilable(inventory)
+        executor.probe_remove(fridge.unit_number)
+
+        local slot_index
+        for i = 1, #inventory do
+            if inventory[i].valid_for_read
+                and inventory[i].name == SPOILABLE_ITEM then
+                slot_index = i
+                break
+            end
+        end
+        assert(slot_index, "Could not find the inserted test stack")
+
+        after_ticks(22, function()
+            local entry = scheduler.entry_for(fridge.unit_number)
+            assert(entry and entry.deadline,
+                "The refrigerator did not record the test item's spoil deadline")
+
+            stack.clear()
+
+            after_ticks(22, function()
+                assert(entry.deadline == nil,
+                    "A removed item left a stale spoil deadline")
+                assert(entry.slot_state[slot_index] == nil,
+                    "A removed item left a stale slot baseline")
+            end)
+        end)
+    end)
+
+    test("a player fast-transfer event expedites the affected refrigerator", function()
+        local fridge = create_entity("refrigerater")
+        local entry = scheduler.entry_for(fridge.unit_number)
+
+        after_ticks(35, function()
+            assert(entry.slot_state_ready,
+                "The refrigerator did not establish its empty-inventory baseline")
+
+            local stack = add_spoilable(
+                fridge.get_inventory(defines.inventory.chest))
+            local inserted_spoil_tick = stack.spoil_tick
+            local player = game.players[1]
+            assert(player, "The Factorio Test save has no player")
+
+            entry.count = 1
+            scheduler.schedule_at(entry, game.tick, 100)
+            script.raise_player_fast_transferred {
+                player_index = player.index,
+                entity = fridge,
+                from_player = true,
+                is_split = false,
+            }
+
+            assert(entry.due == game.tick,
+                "The player fast-transfer event did not expedite the refrigerator")
+            assert(entry.count == nil,
+                "The player fast-transfer event did not invalidate the item-count baseline")
+
+            after_ticks(1, function()
+                assert(stack.spoil_tick == inserted_spoil_tick,
+                    "The newly transferred item received retroactive preservation")
+
+                after_ticks(22, function()
+                    assert(stack.spoil_tick > inserted_spoil_tick,
+                        "Preservation did not resume after the transferred item became the baseline")
+                end)
+            end)
+        end)
+    end)
+
+    test("the inventory count probe expedites an unannounced insertion", function()
+        local fridge = create_entity("refrigerater")
+        local entry = scheduler.entry_for(fridge.unit_number)
+        local probe_index, probe = probe_for(fridge.unit_number)
+        assert(probe_index and probe,
+            "The refrigerator did not receive an inventory count probe")
+
+        -- This is the probe path used for inserter, robot and script deliveries.
+        -- Insert directly so the test does not need to construct a logistic network.
+        probe.baseline = 0
+        entry.count = 1
+        scheduler.schedule_at(entry, game.tick, 100)
+        add_spoilable(fridge.get_inventory(defines.inventory.chest))
+
+        storage.probe_cursor = probe_index
+        storage.probe_acc = 1
+        executor.run_probes(game.tick)
+
+        assert(probe.baseline == 1,
+            "The count probe did not update its baseline after the insertion")
+        assert(entry.due == game.tick,
+            "The count probe did not expedite the affected refrigerator")
+        assert(entry.count == nil,
+            "The count probe did not invalidate the item-count baseline")
+    end)
+
+    test("a preservation wagon is tracked through train creation and preserves its cargo", function()
+        local wagon = create_preservation_wagon()
+        local entry = scheduler.entry_for(wagon.unit_number)
+        assert(entry and entry.kind == "container",
+            "The train-created event did not register the preservation wagon")
+
+        local stack = add_spoilable(
+            wagon.get_inventory(defines.inventory.cargo_wagon))
+
+        after_ticks(22, function()
+            local baseline = stack.spoil_tick
+            after_ticks(22, function()
+                assert(stack.spoil_tick > baseline,
+                    "A tracked preservation wagon did not slow cargo spoilage")
+            end)
+        end)
+    end)
+
+    test("platform cargo-bay changes rebuild the connected layout and workload", function()
+        local platform = create_platform()
+        extend_platform(platform, 4, 15)
+
+        create_platform_bay(
+            platform, "preservation-platform-warehouse", { x = 6, y = 0 }, "normal")
+        local entry = scheduler.entry_for(scheduler.platform_key(platform.surface.name))
+        assert(entry and entry.work == 20,
+            "The first freezing bay did not establish the platform workload")
+
+        local first_signature = entry.bay_signature
+
+        after_ticks(22, function()
+            assert(entry.slot_state_ready,
+                "The platform did not establish its initial slot baseline")
+
+            local ordinary = create_platform_bay(
+                platform, "cargo-bay", { x = 10, y = 0 }, "normal")
+            assert(entry.bay_signature ~= first_signature,
+                "Building an ordinary cargo bay did not refresh the platform layout")
+            assert(#entry.connected_bays == 2 and entry.work == 20,
+                "An ordinary cargo bay was not included in the layout without adding preservation work")
+            assert(not entry.slot_state_ready,
+                "Adding a cargo bay did not reset platform slot baselines")
+
+            after_ticks(22, function()
+                assert(entry.slot_state_ready,
+                    "The platform did not establish a baseline after the layout change")
+
+                create_platform_bay(
+                    platform, "preservation-platform-warehouse", { x = 14, y = 0 }, "normal")
+                local full_signature = entry.bay_signature
+                assert(#entry.connected_bays == 3 and entry.work == 40,
+                    "Adding a second freezing bay did not increase platform preservation work")
+                assert(not entry.slot_state_ready,
+                    "Adding a freezing bay did not reset platform slot baselines")
+
+                after_ticks(22, function()
+                    assert(entry.slot_state_ready,
+                        "The platform did not establish a baseline after adding the second freezing bay")
+
+                    ordinary.destroy { raise_destroy = true }
+
+                    assert(entry.bay_signature ~= full_signature,
+                        "Removing an ordinary cargo bay did not refresh the platform layout")
+                    assert(#entry.connected_bays == 2 and #entry.bays == 2,
+                        "The removed ordinary bay remained in the connected or freezing-bay lists")
+                    assert(entry.work == 40,
+                        "Removing an ordinary bay changed the freezing-bay workload")
+                    assert(not entry.slot_state_ready,
+                        "Removing a cargo bay did not reset platform slot baselines")
+                end)
+            end)
+        end)
+    end)
+
+    test("an older saved preservation state resets timing baselines on reload", function()
+        local fridge = create_entity("refrigerater")
+        add_spoilable(fridge.get_inventory(defines.inventory.chest))
+
+        after_ticks(22, function()
+            local entry = scheduler.entry_for(fridge.unit_number)
+            assert(entry and entry.slot_state_ready,
+                "The refrigerator did not establish a slot baseline before the simulated upgrade")
+
+            storage.preservation_upgrade_test_unit = fridge.unit_number
+            storage.preservation_state_version = 1
+        end)
+    end).after_reload_mods(function()
+        after_ticks(2, function()
+            local unit_number = storage.preservation_upgrade_test_unit
+            assert(unit_number, "The simulated upgrade lost its test entity identifier")
+
+            local entry = scheduler.entry_for(unit_number)
+            assert(storage.preservation_state_version == 2,
+                "The old preservation state version was not migrated")
+            assert(entry and entry.slot_state_ready == false,
+                "The old preservation state retained a stale slot baseline")
+
+            local entity = game.get_entity_by_unit_number(unit_number)
+            if entity and entity.valid then
+                entity.destroy { raise_destroy = true }
+            end
+            storage.preservation_upgrade_test_unit = nil
+        end)
+    end)
+
+    test("scheduler workload stays bounded with 50 refrigerators and 10 powered warehouses", function()
+        local unit_numbers = {}
+        local expected_slots = 0
+
+        for i = 1, 50 do
+            local fridge = create_entity("refrigerater")
+            local inventory = fridge.get_inventory(defines.inventory.chest)
+            expected_slots = expected_slots + fill_inventory(inventory)
+            unit_numbers[#unit_numbers + 1] = fridge.unit_number
+        end
+
+        for i = 1, 10 do
+            local warehouse, proxy = create_warehouse()
+            proxy.energy = WAREHOUSE_POWER_CAPACITY
+            local inventory = warehouse.get_inventory(defines.inventory.chest)
+            expected_slots = expected_slots + fill_inventory(inventory)
+            unit_numbers[#unit_numbers + 1] = warehouse.unit_number
+        end
+
+        local function visit_all()
+            local scanned = 0
+            for _, unit_number in ipairs(unit_numbers) do
+                for _, key in ipairs(scheduler.chunk_keys(unit_number)) do
+                    local entry = scheduler.entry_for(key)
+                    assert(entry, "A tracked inventory chunk disappeared from the scheduler")
+                    assert(entry.to - entry.from + 1 <= config.MAX_ENTRY_SLOTS,
+                        "A scheduler entry exceeded the configured slot limit")
+
+                    entry.count = nil
+                    local cost = executor.process_entry(entry, game.tick)
+                    assert(cost <= config.MAX_ENTRY_SLOTS,
+                        "An inventory visit exceeded the configured slot limit")
+                    scanned = scanned + cost
+                end
+            end
+            return scanned
+        end
+
+        assert(visit_all() == expected_slots,
+            "The initial workload visit did not scan every inventory slot")
+
+        local total_work = 0
+        local total_demand = 0
+        for _, entry in ipairs(storage.queue) do
+            total_work = total_work + entry.work
+            total_demand = total_demand + (entry.rate or 0)
+        end
+        assert(total_work == storage.total_work,
+            "The scheduler's total-work counter diverged from its queue")
+        assert(math.abs(total_demand - storage.demand) < 0.000001,
+            "The scheduler's demand counter diverged from its queue")
+        local period = scheduler.global_period()
+        assert(period >= config.PERIOD_MIN and period <= config.PERIOD_MAX,
+            "The global scheduler period escaped its configured bounds")
+
+        -- Force a due burst through the real scheduler. A tick may spend its
+        -- available credit plus at most one inventory entry.
+        for _, unit_number in ipairs(unit_numbers) do
+            for _, key in ipairs(scheduler.chunk_keys(unit_number)) do
+                local entry = scheduler.entry_for(key)
+                scheduler.expedite(entry, game.tick)
+            end
+        end
+
+        local grant = storage.credit + storage.demand
+        if grant > storage.demand then grant = storage.demand end
+        local spent = 0
+        local visits = 0
+        scheduler.tick(game.tick, function(entry, tick)
+            visits = visits + 1
+            local cost = executor.process_entry(entry, tick)
+            spent = spent + cost
+            return cost
+        end)
+        assert(visits > 0, "The scheduler did not process any entries in the due burst")
+        assert(spent <= math.max(grant, 0) + config.MAX_ENTRY_SLOTS,
+            "The scheduler spent more than its available credit plus one entry")
+        assert(math.abs(storage.credit - (grant - spent)) < 0.000001,
+            "The scheduler did not carry the actual work cost into its credit")
+
+        after_ticks(22, function()
+            local profiler = helpers.create_profiler()
+            local scanned = visit_all()
+            profiler.stop()
+
+            assert(scanned == expected_slots,
+                "The steady-state workload did not scan every inventory slot")
+            helpers.write_file("preservation-benchmark.txt", {
+                "",
+                "50 refrigerators, 10 powered warehouses, ",
+                expected_slots,
+                " slots: ",
+                profiler,
+            })
+        end)
+    end)
+
 end)

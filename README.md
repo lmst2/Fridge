@@ -82,9 +82,9 @@ The junction points directly at the repository, so local testing reads the worki
 
 ### Automated regression tests
 
-The repository uses [Factorio Test](https://github.com/GlassBricks/FactorioTest) to run integration tests inside the actual Factorio engine. The suite covers refrigerator slowdown, newly inserted items, changed stack counts, preservation-rate history, rate-1 warehouse behaviour, warehouse power transitions, inserter-held items, and Space Age platform preservation. The platform tests cover the mod-defined bay allocation order, quality-scaled capacities, ordinary bays between freezing bays, the hub's native slots, initial scheduler workload, and newly inserted platform items.
+The repository uses [Factorio Test](https://github.com/GlassBricks/FactorioTest) to run integration tests inside the actual Factorio engine. CI runs the suite both with Space Age and with the base game alone. The Space Age suite covers refrigerator and wagon preservation, stack insertion/replacement/removal, player fast-transfer events, count-probe detection of unannounced insertions, preservation-rate history, warehouse power transitions, existing-save timing migration, scheduler workload bounds, and platform cargo-bay allocation and layout changes. A diagnostic profiler run exercises 50 refrigerators and 10 powered warehouses; its timing is saved as `script-output/preservation-benchmark.txt` in the workflow artifact, not used as a hardware-dependent pass/fail threshold.
 
-The checked-in **factorio-test.json** configures the suite to run this mod with Space Age enabled. The Factorio Test mod version is pinned in **factorio-test.lock.json**; GitHub Actions uses the Factorio Test CLI 3.7.0 and Factorio headless 2.1.25.
+The checked-in **factorio-test.json** configures the Space Age suite. **factorio-test-no-space-age.json** runs a separate base-game-only compatibility check. The Factorio Test mod version is pinned in both lock files; GitHub Actions uses the Factorio Test CLI 3.7.0 and Factorio headless 2.1.25.
 
 To run the suite locally, install Node.js 18 or later and the CLI:
 

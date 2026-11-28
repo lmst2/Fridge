@@ -627,5 +627,9 @@ end)
 -- Register the regression suite only when Factorio Test is enabled. It is not
 -- a runtime dependency and has no effect in an ordinary game.
 if script.active_mods["factorio-test"] then
-    require("__factorio-test__/init")({ "tests.preservation" })
+    local test_files = { "tests.compatibility" }
+    if script.active_mods["space-age"] then
+        test_files[#test_files + 1] = "tests.preservation"
+    end
+    require("__factorio-test__/init")(test_files)
 end

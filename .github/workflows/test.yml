@@ -44,17 +44,23 @@ jobs:
       - name: Cache Factorio mods
         uses: actions/cache@v6
         with:
-          path: factorio-test-data-dir/mods/*.zip
-          key: factorio-mods-${{ hashFiles('factorio-test.lock.json') }}
+          path: |
+            factorio-test-data-dir/mods/*.zip
+            factorio-test-no-space-age-data-dir/mods/*.zip
+          key: factorio-mods-${{ hashFiles('factorio-test.lock.json', 'factorio-test-no-space-age.lock.json') }}
 
       - name: Install test mods
-        run: factorio-test mods install
+        run: |
+          factorio-test mods install
+          factorio-test mods install --config factorio-test-no-space-age.json
         env:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
 
       - name: Run regression tests
-        run: factorio-test run --verbose
+        run: |
+          factorio-test run --verbose
+          factorio-test run --verbose --config factorio-test-no-space-age.json
         env:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
@@ -65,66 +71,79 @@ jobs:
           node <<'NODE'
           const fs = require("node:fs");
 
-          const reportPath = "factorio-test-data-dir/test-results.json";
+          const reports = [
+            {
+              label: "Factorio 2.1.25 with Space Age",
+              path: "factorio-test-data-dir/test-results.json",
+            },
+            {
+              label: "Factorio 2.1.25 without Space Age",
+              path: "factorio-test-no-space-age-data-dir/test-results.json",
+            },
+          ];
           const summaryPath = process.env.GITHUB_STEP_SUMMARY;
           const write = (text) => fs.appendFileSync(summaryPath, text);
 
           write("## Factorio test results\n\n");
 
-          if (!fs.existsSync(reportPath)) {
-            write("No test report was produced. Check the workflow logs for the failure.\n");
-            process.exit(0);
-          }
+          for (const reportInfo of reports) {
+            write(`### ${reportInfo.label}\n\n`);
 
-          const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
-          const tests = Array.isArray(report.tests) ? report.tests : [];
-          const summary = report.summary ?? {};
-          const count = (result) => tests.filter((test) => test.result === result).length;
-
-          const passed = Number.isInteger(summary.passed) ? summary.passed : count("passed");
-          const failed = Number.isInteger(summary.failed) ? summary.failed : count("failed");
-          const errors = Math.max(
-            Number.isInteger(summary.describeBlockErrors) ? summary.describeBlockErrors : 0,
-            count("error"),
-          );
-          const skipped = Number.isInteger(summary.skipped) ? summary.skipped : count("skipped");
-          const todo = Number.isInteger(summary.todo) ? summary.todo : count("todo");
-          const total = passed + failed + skipped + todo;
-          const status = summary.status ?? (
-            failed > 0 || errors > 0 ? "failed" : todo > 0 ? "todo" : "passed"
-          );
-          const icon = status === "passed" ? "✅" : status === "failed" ? "❌" : "⚠️";
-
-          write(
-            `${icon} **${status.toUpperCase()}** — ${passed}/${total} tests passed; ` +
-            `${failed} failed; ${errors} errors; ${skipped} skipped; ${todo} todo.\n\n`,
-          );
-
-          if (tests.length > 0) {
-            write("| Result | Test |\n|---|---|\n");
-            for (const test of tests) {
-              const label = {
-                passed: "PASS",
-                failed: "FAIL",
-                error: "ERROR",
-                skipped: "SKIP",
-                todo: "TODO",
-              }[test.result] ?? String(test.result);
-              const path = String(test.path ?? "(unnamed)")
-                .replaceAll("|", "\\|")
-                .replaceAll("\n", " ");
-              write(`| ${label} | ${path} |\n`);
+            if (!fs.existsSync(reportInfo.path)) {
+              write("No test report was produced. Check the workflow logs for the failure.\n\n");
+              continue;
             }
-          }
 
-          for (const test of tests.filter(
-            (item) => ["failed", "error"].includes(item.result) &&
-              Array.isArray(item.errors) && item.errors.length > 0,
-          )) {
-            const path = String(test.path ?? "(unnamed)").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-            const errors = test.errors.join("\n").replaceAll("```", "'''");
-            const fence = "```";
-            write("\n<details><summary>" + path + "</summary>\n\n" + fence + "text\n" + errors + "\n" + fence + "\n\n</details>\n");
+            const report = JSON.parse(fs.readFileSync(reportInfo.path, "utf8"));
+            const tests = Array.isArray(report.tests) ? report.tests : [];
+            const summary = report.summary ?? {};
+            const count = (result) => tests.filter((test) => test.result === result).length;
+
+            const passed = Number.isInteger(summary.passed) ? summary.passed : count("passed");
+            const failed = Number.isInteger(summary.failed) ? summary.failed : count("failed");
+            const errors = Math.max(
+              Number.isInteger(summary.describeBlockErrors) ? summary.describeBlockErrors : 0,
+              count("error"),
+            );
+            const skipped = Number.isInteger(summary.skipped) ? summary.skipped : count("skipped");
+            const todo = Number.isInteger(summary.todo) ? summary.todo : count("todo");
+            const total = passed + failed + skipped + todo;
+            const status = summary.status ?? (
+              failed > 0 || errors > 0 ? "failed" : todo > 0 ? "todo" : "passed"
+            );
+            const icon = status === "passed" ? "✅" : status === "failed" ? "❌" : "⚠️";
+
+            write(
+              `${icon} **${status.toUpperCase()}** — ${passed}/${total} tests passed; ` +
+              `${failed} failed; ${errors} errors; ${skipped} skipped; ${todo} todo.\n\n`,
+            );
+
+            if (tests.length > 0) {
+              write("| Result | Test |\n|---|---|\n");
+              for (const test of tests) {
+                const label = {
+                  passed: "PASS",
+                  failed: "FAIL",
+                  error: "ERROR",
+                  skipped: "SKIP",
+                  todo: "TODO",
+                }[test.result] ?? String(test.result);
+                const testPath = String(test.path ?? "(unnamed)")
+                  .replaceAll("|", "\\|")
+                  .replaceAll("\n", " ");
+                write(`| ${label} | ${testPath} |\n`);
+              }
+            }
+
+            for (const test of tests.filter(
+              (item) => ["failed", "error"].includes(item.result) &&
+                Array.isArray(item.errors) && item.errors.length > 0,
+            )) {
+              const testPath = String(test.path ?? "(unnamed)").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+              const errors = test.errors.join("\n").replaceAll("```", "'''");
+              const fence = "```";
+              write("\n<details><summary>" + testPath + "</summary>\n\n" + fence + "text\n" + errors + "\n" + fence + "\n\n</details>\n");
+            }
           }
           NODE
 
@@ -133,5 +152,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: factorio-test-results
-          path: factorio-test-data-dir/
+          path: |
+            factorio-test-data-dir/
+            factorio-test-no-space-age-data-dir/
           if-no-files-found: warn
