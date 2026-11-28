@@ -1,11 +1,11 @@
 {
   "name": "pyColdChainLogistics",
   "version": "1.0.2",
-  "title": "Py Cold Chain logistics",
+  "title": "Py Cold Chain Logistics",
   "author": "LightningMaster, Kabury, pybren",
   "contact": "",
   "homepage": "",
-  "description": "Having produced argicultural science pack spoiled? No worries! This mod can cover you up! Adds a series of refrigeration technologies to help you complete the full cold chain logistics!",
+  "description": "Adds refrigeration technologies and preservation logistics for spoilable items.",
   "factorio_version": "2.1",
   "spoiling_required": true,
   "dependencies": [

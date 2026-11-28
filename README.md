@@ -1,15 +1,97 @@
-# Fridge
+# Py Cold Chain Logistics
 
-## Description
+Refrigeration and preservation logistics for spoilable items in Factorio. The mod adds preservation to storage, logistic networks, rail transport, inserters, and Space Age cargo handling.
 
-This mod adds a fridge entity that slows down the spoil time of items inside it by 20 times.
+[Factorio Mod Portal](https://mods.factorio.com/mod/pyColdChainLogistics)
 
-## TODO
-I am busy studying, so I don't have much time to work on this mod. but I am happey to review and merge others' pull requests. so feel free to contribute to this mod.
+## Features
 
-- [ ] Add settings for configure how slow the spoil time is.
-- [ ] Add a freezer entity that stops the spoil time completely. (this need some balance, such as item in the freezer need to be defrosted until it can be used)
-- [ ] Adjust technology tree make it resonable, such as can only be researched after you landed on the frozen plannet.
-- [ ] Adds fancyer graphics for fridge and freezer.
-- [ ] Adds bigger capacity for fridge and freezer.
-- [ ] Adds temperature system, such that the spoil rate is affected by temperature.
+- **Refrigerators** — slow spoilage in ordinary storage. The default preservation rate is 20 times slower than normal.
+- **Logistic refrigerators** — passive-provider, requester, and buffer variants.
+- **Freezing warehouse** — large, powered storage that stops spoilage completely while it is operating.
+- **Preservation wagon** — a cargo wagon that slows spoilage during rail transport.
+- **Preservation inserters** — fast, long-handed, bulk, and stack variants that slow spoilage while holding items.
+- **Space Age cargo handling** — a freezing cargo bay adds preserved bonus slots to the platform hub. A freezing unloading bay is also added when the installed game provides the required unloading-bay prototype. Only the additional hub slots supplied by these bays are preserved.
+- **Preservation scheduler** — preservation work is distributed across ticks using a workload budget and adaptive refresh intervals, rather than sweeping every tracked inventory in one tick.
+
+## Preservation behaviour
+
+- The **Freezing Rate** setting is shared by refrigerators, logistic refrigerators, preservation wagons, and preservation inserters. Its default is 20; a value of 1 means normal spoilage.
+- A **Freezing Warehouse** stops spoilage while it has power. If it loses power, its contents spoil normally.
+- Space Age freezing bays preserve the additional inventory slots they grant to the platform hub. They do not freeze the hub's original slots.
+
+## In-game settings
+
+Settings are available in Factorio's Mod settings. Capacity settings may be hidden when Pyanodons compatibility supplies the corresponding capacity.
+
+| Setting | Default | Purpose |
+|---|---:|---|
+| Small Fridge Capacity | 24 slots | Capacity of the refrigerator and its logistic variants. |
+| Large Fridge Capacity | 200 slots | Capacity of the freezing warehouse. |
+| Space Freezing Warehouse Bonus Capacity | 20 slots | Additional platform-hub slots supplied by a freezing cargo bay. |
+| Freezing Rate | 20 | Spoilage slowdown for refrigerators, logistic refrigerators, preservation wagons, and inserters. Range: 1–100. |
+| Power Consumption | 10 MW | Freezing warehouse power consumption. |
+| Power Capacity | 3000 MJ | Freezing warehouse stored energy. |
+| Preservation Budget per Tick | 200 slots | Target amount of inventory-slot work per tick. Lower values reduce the mod's steady processing cost; higher values refresh contents more often. |
+| Longest Refresh Gap | 300 ticks | Maximum interval between full preservation passes over a tracked container. |
+| Reaction Window | 30 ticks | How often the mod checks for items inserted by machines or robots. |
+| Large Factory Optimisation | Off | Skips a full inventory scan when the item count has not changed. |
+
+Large Factory Optimisation is off by default. Enabling it can reduce processing cost in large factories, but a removal and insertion that leave the item count unchanged can go unnoticed until the next full scan. A newly inserted item that is already close to spoiling may therefore spoil before it is detected. The in-game setting description explains this trade-off.
+
+## Compatibility
+
+- **Factorio 2.0 and 2.1:** the release workflow builds separate packages for the two game versions. Each package declares its own exact Factorio version and minimum base dependency.
+- **Space Age:** optional. Adds the freezing cargo bay and, when the required prototype is available, the freezing unloading bay.
+- **Pyanodons and PyHardMode:** when the relevant Pyanodons mods are installed, storage capacities are inherited from the corresponding vanilla or Pyanodons prototypes. This includes the final capacities after PyHardMode changes them. With PyIndustry installed, the freezing warehouse inherits the Py warehouse capacity.
+- **Factorio-Tiberium:** optional. When its fuel-cell prototype is available, the refrigerator recipe uses the Tiberium fuel cell instead of the uranium fuel cell.
+
+The mod includes migrations for saves coming from Cold Chain Rework and for the preservation-inserter rename. Back up saves before changing between related mods or making a major mod change.
+
+## Development
+
+The maintainer's Windows test setup uses an isolated portable Factorio installation at `%USERPROFILE%\factorio-dev`. It keeps its own `config`, `data`, `mods`, and `saves` directories rather than using the Steam-managed mod directory.
+
+The repository is linked into that installation with a Windows directory junction. From Command Prompt, with the repository checked out at `%USERPROFILE%\repos\github\pyColdChainLogistics`, create the junction once:
+
+```bat
+mklink /J "%USERPROFILE%\factorio-dev\mods\pyColdChainLogistics" "%USERPROFILE%\repos\github\pyColdChainLogistics"
+```
+
+The portable install uses these entries in its `config.ini`:
+
+```ini
+config-path=__PATH__executable__/../../config
+use-system-read-write-data-directories=false
+```
+
+Launch the isolated game from its installation directory:
+
+```bat
+cd /d "%USERPROFILE%\factorio-dev"
+bin\x64\factorio.exe
+```
+
+The junction points directly at the repository, so local testing reads the working tree without a separate copy or packaging step. If the repository is checked out elsewhere, change the second path in the `mklink` command.
+
+## Origins and credits
+
+This is an independent fork and continuation, not an official collaboration with or endorsement by the upstream projects unless explicitly stated.
+
+- **LightningMaster** — creator of the original Fridge / Cold Chain Logistics mod and its refrigeration mechanics.
+- **Kabury** — creator of Cold Chain Rework, a subsequent fork with Pyanodons compatibility and balancing work.
+- **PyBren** — Pyanodons adaptation and maintainer of Py Cold Chain Logistics.
+- **Upstream Fridge contributors** — preservation features, fixes, and performance work incorporated into the current continuation.
+
+The project draws on code, fixes, compatibility work, and ideas from those development lines. Original copyright and licence notices are retained.
+
+## Project files
+
+- [Changelog](changelog.txt) — version-by-version changes.
+- [TODO](TODO.txt) — outstanding work and decisions.
+- [Release instructions](.github/RELEASE.md) — packaging and Factorio Mod Portal publishing.
+- [Discussion monitoring](.github/PORTAL_WATCH.md) — the scope and operation of the upstream Fridge discussion watcher.
+
+## Licence
+
+MIT. See [LICENSE.txt](LICENSE.txt).
