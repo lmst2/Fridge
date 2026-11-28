@@ -16,4 +16,4 @@
 
 ## Repository maintenance
 
-- [ ] **Review historical Git branches.** Compare the old development and testing branches with current `main`, identify any useful changes not carried forward, and decide which branches can be archived or deleted.
+- [ ] **Delete obsolete historical branch refs.** The review is complete and the old fork history is preserved at `archive/pyccl-legacy-2025-03`. Delete `dev`, `main-ccl-original-fork`, `pyccl-dev`, `pyccl-main`, `pyccl-main-v0.4.0`, and `testing` from the GitHub repository. These are obsolete, redundant, or superseded; no changes need to be merged into `main`.
