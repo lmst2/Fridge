@@ -278,14 +278,12 @@ if mods["space-age"] then
   space_warehouse.surface_conditions = {}
 end
 
---[[ ------------------------- Space Platform Warehouse ------------------------- ]]--
+--[[ ------------------------- Space Platform Unloading Bay ------------------------- ]]--
 
--- Create space platform warehouse (Space Age mod compatibility)
+-- Create the unloading bay only when the required Space Age prototype exists.
 local space_warehouse_unloading = nil
--- The Freezing Unloading Bay is built from landing-pad-unloading-bay, which
--- Space Age only ships on Factorio 2.1 and later. Guard on that prototype
--- existing rather than on the mod being present, so the rest of the mod still
--- loads on 2.0 and simply does not offer this one entity.
+-- Check the prototype itself rather than assuming every Space Age-compatible
+-- mod set provides it; the rest of the mod does not depend on this entity.
 local has_unloading_bay = mods["space-age"]
   and data.raw["cargo-bay"]
   and data.raw["cargo-bay"]["landing-pad-unloading-bay"] ~= nil

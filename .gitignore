@@ -1,6 +1,3 @@
-# Special Files
-pack_project.ps1
-
 # Compiled Lua sources
 luac.out
 
@@ -44,19 +41,12 @@ luac.out
 *.hex
 
 
-# Python bytecode from .github/scripts
+# Python bytecode
 __pycache__/
 *.pyc
 
-# release workflow scratch files
-commits.txt
-contributors.txt
-attributed_commits.txt
-user_prompt.txt
-drafts.txt
-ai.txt
+# Local build output
 build/
-*.zip
 
 # Factorio Test runtime data, saves, logs and reports
 factorio-test-data-dir/

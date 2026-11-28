@@ -391,8 +391,8 @@ end
 -- The grant is `demand`, the sum of every entry's work divided by its own
 -- period - exactly the rate needed to keep all of them on schedule. Credit is
 -- capped at one grant so an idle stretch cannot buy a burst, and a visit is
--- billed what it really cost, so an entry that turns out expensive drives the
--- credit negative and ends the tick rather than overrunning it.
+-- billed what it really costs. When that exhausts the credit, one live entry
+-- may still be processed; its excess cost is carried forward as negative credit.
 --
 -- @param process function(entry, tick) -> cost, the executor's visit
 function scheduler.tick(tick, process)

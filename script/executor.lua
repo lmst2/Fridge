@@ -11,7 +11,8 @@
 -- to stacks whose slot signature still matches the previous visit. A changed
 -- stack becomes the new baseline without receiving recovery for the interval
 -- before it was observed. And a visit is charged what it really cost rather
--- than a prediction, so an expensive entry ends the tick instead of overrunning it.
+-- than a prediction. The scheduler permits at most one due entry beyond the
+-- available credit and carries that overrun forward as negative credit.
 --
 -- @module script.executor
 

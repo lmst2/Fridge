@@ -9,7 +9,7 @@ Refrigeration and cold-chain logistics for spoilable items in Factorio 2.1. Pres
 - **Freezing warehouse** — large, powered storage that stops spoilage while operating. Its power consumption and stored energy capacity are configurable.
 - **Preservation wagon** — refrigerated cargo transport that slows spoilage during rail journeys.
 - **Preservation inserters** — fast, long-handed and bulk variants keep spoilable items fresh while held. A stack variant is available with Space Age.
-- **Space Age cargo handling** — a freezing cargo bay adds bonus inventory slots to the platform hub. Only the additional slots supplied by the bay are preserved. A freezing unloading bay is also provided when the required unloading-bay prototype is available.
+- **Space Age cargo handling** — a freezing cargo bay and, where supported, a freezing unloading bay add bonus capacity to the platform hub. The current preservation implementation uses the combined bay capacity to limit how many spoilable hub stacks it processes; exact selection of only the bay-added slots is still under validation.
 - **Distributed preservation processing** — preservation work is spread across ticks using a workload budget and refresh intervals, rather than processing every tracked inventory in one tick.
 
 ## Preservation settings

@@ -1,5 +1,7 @@
 # Py Cold Chain Logistics
 
+[![Factorio Tests](https://github.com/gbjnewman/pyColdChainLogistics/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/gbjnewman/pyColdChainLogistics/actions/workflows/test.yml)
+
 Refrigeration and preservation logistics for spoilable items in Factorio. The mod adds preservation to storage, logistic networks, rail transport, inserters, and Space Age cargo handling.
 
 [Factorio Mod Portal](https://mods.factorio.com/mod/pyColdChainLogistics)
@@ -11,14 +13,18 @@ Refrigeration and preservation logistics for spoilable items in Factorio. The mo
 - **Freezing warehouse** — large, powered storage that stops spoilage completely while it is operating.
 - **Preservation wagon** — a cargo wagon that slows spoilage during rail transport.
 - **Preservation inserters** — fast, long-handed, bulk, and stack variants that slow spoilage while holding items.
-- **Space Age cargo handling** — a freezing cargo bay adds preserved bonus slots to the platform hub. A freezing unloading bay is also added when the installed game provides the required unloading-bay prototype. Only the additional hub slots supplied by these bays are preserved.
+- **Space Age cargo handling** — a freezing cargo bay and, where supported, a freezing unloading bay add bonus capacity to the platform hub. The platform preservation implementation is still under validation; see Known limitations.
 - **Preservation scheduler** — preservation work is distributed across ticks using a workload budget and adaptive refresh intervals, rather than sweeping every tracked inventory in one tick.
 
 ## Preservation behaviour
 
 - The **Freezing Rate** setting is shared by refrigerators, logistic refrigerators, preservation wagons, and preservation inserters. Its default is 20; a value of 1 means normal spoilage.
 - A **Freezing Warehouse** stops spoilage while it has power. If it loses power, its contents spoil normally.
-- Space Age freezing bays preserve the additional inventory slots they grant to the platform hub. They do not freeze the hub's original slots.
+- Space Age freezing bays contribute bonus capacity to the platform hub. The current implementation does not yet guarantee that it selects exactly those added slots; see Known limitations.
+
+## Known limitations
+
+- **Space Age bonus-slot selection:** the runtime currently associates freezing bays with a platform by surface and uses their combined capacity as a cap on the number of spoilable hub stacks it processes. It does not yet identify the exact slot indices contributed by those bays, so it cannot guarantee that only bay-added slots are preserved.
 
 ## In-game settings
 
@@ -43,7 +49,7 @@ Large Factory Optimisation is off by default. Enabling it can reduce processing 
 
 - **Factorio 2.1:** this repository's current supported game version.
 - **Space Age:** optional. Adds the freezing cargo bay and, when the required prototype is available, the freezing unloading bay.
-- **Pyanodons and PyHardMode:** when the relevant Pyanodons mods are installed, storage capacities are inherited from the corresponding vanilla or Pyanodons prototypes. This includes the final capacities after PyHardMode changes them. With PyIndustry installed, the freezing warehouse inherits the Py warehouse capacity.
+- **Pyanodons and PyHardMode:** capacity inheritance is enabled only when both PyAlienLife and PyPostProcessing are installed. In that configuration, refrigerator capacities follow the corresponding vanilla chest prototypes after other mods (including PyHardMode) have modified them. If PyIndustry is also installed, the freezing warehouse inherits the Py warehouse capacity. PyIndustry by itself does not currently activate this compatibility block.
 - **Factorio-Tiberium:** optional. When its fuel-cell prototype is available, the refrigerator recipe uses the Tiberium fuel cell instead of the uranium fuel cell.
 
 The mod includes migrations for saves coming from Cold Chain Rework and for the preservation-inserter rename. Back up saves before changing between related mods or making a major mod change.
@@ -94,7 +100,7 @@ The **Factorio Tests** GitHub Actions workflow runs on pushes, pull requests, an
 - **FACTORIO_USERNAME** — your Factorio account username.
 - **FACTORIO_TOKEN** — your Factorio account token from [factorio.com/profile](https://factorio.com/profile).
 
-These are download credentials only. They are separate from **FACTORIO_MOD_PORTAL_EDIT_API_KEY**, which is used by the Mod Portal information workflow. Test logs and the JSON test report are uploaded as a workflow artifact.
+These are download credentials only. They are separate from **FACTORIO_MOD_PORTAL_EDIT_API_KEY**, which is used by the Mod Portal information workflow. Each workflow run also publishes a summary with the counts and individual results of the tests. Test logs and the JSON test report are uploaded as a workflow artifact.
 
 ## Origins and credits
 

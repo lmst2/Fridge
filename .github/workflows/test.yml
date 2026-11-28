@@ -59,6 +59,74 @@ jobs:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
 
+      - name: Publish test summary
+        if: always()
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+
+          const reportPath = "factorio-test-data-dir/test-results.json";
+          const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+          const write = (text) => fs.appendFileSync(summaryPath, text);
+
+          write("## Factorio test results\n\n");
+
+          if (!fs.existsSync(reportPath)) {
+            write("No test report was produced. Check the workflow logs for the failure.\n");
+            process.exit(0);
+          }
+
+          const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
+          const tests = Array.isArray(report.tests) ? report.tests : [];
+          const summary = report.summary ?? {};
+          const count = (result) => tests.filter((test) => test.result === result).length;
+
+          const passed = Number.isInteger(summary.passed) ? summary.passed : count("passed");
+          const failed = Number.isInteger(summary.failed) ? summary.failed : count("failed");
+          const errors = Math.max(
+            Number.isInteger(summary.describeBlockErrors) ? summary.describeBlockErrors : 0,
+            count("error"),
+          );
+          const skipped = Number.isInteger(summary.skipped) ? summary.skipped : count("skipped");
+          const todo = Number.isInteger(summary.todo) ? summary.todo : count("todo");
+          const total = passed + failed + skipped + todo;
+          const status = summary.status ?? (
+            failed > 0 || errors > 0 ? "failed" : todo > 0 ? "todo" : "passed"
+          );
+          const icon = status === "passed" ? "✅" : status === "failed" ? "❌" : "⚠️";
+
+          write(
+            `${icon} **${status.toUpperCase()}** — ${passed}/${total} tests passed; ` +
+            `${failed} failed; ${errors} errors; ${skipped} skipped; ${todo} todo.\n\n`,
+          );
+
+          if (tests.length > 0) {
+            write("| Result | Test |\n|---|---|\n");
+            for (const test of tests) {
+              const label = {
+                passed: "PASS",
+                failed: "FAIL",
+                error: "ERROR",
+                skipped: "SKIP",
+                todo: "TODO",
+              }[test.result] ?? String(test.result);
+              const path = String(test.path ?? "(unnamed)")
+                .replaceAll("|", "\\|")
+                .replaceAll("\n", " ");
+              write(`| ${label} | ${path} |\n`);
+            }
+          }
+
+          for (const test of tests.filter(
+            (item) => ["failed", "error"].includes(item.result) &&
+              Array.isArray(item.errors) && item.errors.length > 0,
+          )) {
+            const path = String(test.path ?? "(unnamed)").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+            const errors = test.errors.join("\n").replaceAll("```", "'''");
+            write(`\n<details><summary>${path}</summary>\n\n```text\n${errors}\n```\n\n</details>\n`);
+          }
+          NODE
+
       - name: Upload Factorio logs and test results
         if: always()
         uses: actions/upload-artifact@v4
