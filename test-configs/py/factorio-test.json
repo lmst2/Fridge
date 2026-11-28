@@ -1,0 +1,10 @@
+{
+  "modPath": "../..",
+  "dataDirectory": "../../factorio-test-py-data-dir",
+  "mods": [
+    "pymodpack",
+    "enable-all-feature-flags"
+  ],
+  "gameSpeed": 1,
+  "outputTimeout": 600
+}

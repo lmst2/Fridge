@@ -97,3 +97,5 @@ if mods["space-age"] then
         )
     end
 end
+
+require("compatibility.py-progression")

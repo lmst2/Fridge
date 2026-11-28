@@ -1,0 +1,28 @@
+{
+  "lockVersion": 1,
+  "mods": {
+    "cargo-bays-and-unloaders": "1.0.2",
+    "enable-all-feature-flags": "1.1.0",
+    "factorio-test": "3.1.2",
+    "pyalienlife": "3.1.9",
+    "pyalienlifegraphics": "3.1.1",
+    "pyalienlifegraphics2": "3.1.0",
+    "pyalienlifegraphics3": "3.1.0",
+    "pyalternativeenergy": "3.2.12",
+    "pyalternativeenergygraphics": "3.1.1",
+    "pycoalprocessing": "3.1.9",
+    "pycoalprocessinggraphics": "3.1.1",
+    "pyfusionenergy": "3.1.6",
+    "pyfusionenergygraphics": "3.1.1",
+    "pyhightech": "3.1.5",
+    "pyhightechgraphics": "3.1.1",
+    "pyindustry": "3.1.6",
+    "pyindustrygraphics": "3.1.1",
+    "pymodpack": "3.1.0",
+    "pypetroleumhandling": "3.1.5",
+    "pypetroleumhandlinggraphics": "3.1.1",
+    "pypostprocessing": "3.1.8",
+    "pyrawores": "3.1.4",
+    "pyraworesgraphics": "3.1.1"
+  }
+}

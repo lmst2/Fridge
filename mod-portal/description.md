@@ -27,7 +27,8 @@ On Space Age platforms, this mod allocates the shared hub inventory to connected
 - **Factorio 2.1** — current supported game version.
 - **Space Age** — optional. Adds the freezing cargo bay and, when the required prototype is available, the freezing unloading bay.
 - **Pyanodons and PyHardMode** — when the relevant Pyanodons compatibility mods are installed, refrigerator capacities are inherited from the corresponding vanilla chest prototypes. With PyIndustry installed, the freezing warehouse inherits the Py warehouse capacity. Capacities are read from the final prototypes, so changes made by PyHardMode to those prototypes are inherited.
-- **Factorio-Tiberium** — optional. When its fuel-cell prototype is available, the refrigerator recipe uses the Tiberium fuel cell instead of the uranium fuel cell.
+- **Full Pyanodons / PyHardMode:** progression follows the final Py science tree: basic refrigerators, preservation wagons and long-handed inserters at Py1; logistic refrigerators and fast inserters at logistic science; bulk inserters at Py2; powered freezing warehouses at Py3. The early recipes avoid nuclear fuel and higher-tier circuits; logistic refrigerators upgrade the corresponding ordinary chests. Existing inserter research is carried over to the split technologies when their new prerequisites are already researched. Preservation rates, power mechanics and capacities are unchanged. Partial Py installations retain their existing progression.
+- **Factorio-Tiberium** — optional. Outside the full Py progression, when its fuel-cell prototype is available, the refrigerator recipe uses the Tiberium fuel cell instead of the uranium fuel cell.
 
 The mod includes migrations for saves coming from Cold Chain Rework and for the preservation-inserter rename. Back up saves before changing between related mods or making a major mod change.
 

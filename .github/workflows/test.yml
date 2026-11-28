@@ -164,3 +164,85 @@ jobs:
             factorio-test-no-space-age-data-dir/
             factorio-test-pyindustry-data-dir/
           if-no-files-found: warn
+
+  py:
+    name: Py progression (${{ matrix.name }})
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Full Py
+            config: py
+          - name: PyHardMode
+            config: pyhard
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install --global factorio-test-cli@3.7.0
+      - name: Cache Factorio headless
+        id: factorio-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/factorio
+          key: factorio-headless-2.1.25
+      - name: Download Factorio headless
+        if: steps.factorio-cache.outputs.cache-hit != 'true'
+        run: curl -fsSL "https://factorio.com/get-download/2.1.25/headless/linux64" | tar -xJ -C "$HOME"
+      - run: echo "$HOME/factorio/bin/x64" >> "$GITHUB_PATH"
+      - name: Cache Py mods
+        uses: actions/cache@v6
+        with:
+          path: factorio-test-${{ matrix.config }}-data-dir/mods/*.zip
+          key: factorio-py-mods-${{ matrix.config }}-${{ hashFiles(format('test-configs/{0}/factorio-test.lock.json', matrix.config)) }}
+      - name: Install pinned test mods
+        run: factorio-test mods install --config test-configs/${{ matrix.config }}/factorio-test.json
+        env:
+          FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
+          FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
+      - name: Dump loaded Py prototypes
+        env:
+          PY_CONFIG: ${{ matrix.config }}
+        run: |
+          set -o pipefail
+          dir="$PWD/factorio-test-$PY_CONFIG-data-dir"
+          mkdir -p "$dir/mods"
+          ln -sfn "$PWD" "$dir/mods/pyColdChainLogistics"
+          python - "$dir" "test-configs/$PY_CONFIG/factorio-test.lock.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          directory, lock = map(Path, sys.argv[1:])
+          mods = json.loads(lock.read_text())["mods"]
+          enabled = ["base", "pyColdChainLogistics", *[m for m in mods if m != "factorio-test"]]
+          (directory / "mods" / "mod-list.json").write_text(json.dumps({
+              "mods": [{"name": m, "enabled": True} for m in enabled] + [
+                  {"name": m, "enabled": False} for m in
+                  ("space-age", "quality", "elevated-rails", "recycler", "factorio-test")
+              ]
+          }))
+          (directory / "config.ini").write_text(
+              f"[path]\nread-data={Path.home() / 'factorio/data'}\nwrite-data={directory}\n"
+          )
+          PY
+          factorio --dump-data --mod-directory "$dir/mods" -c "$dir/config.ini"
+          python scripts/check_py_progression.py "$dir/script-output/data-raw-dump.json" | tee "$dir/progression-report.txt"
+      - name: Create a new Py save
+        env:
+          PY_CONFIG: ${{ matrix.config }}
+        run: |
+          dir="$PWD/factorio-test-$PY_CONFIG-data-dir"
+          factorio --create "$dir/test-save.zip" --mod-directory "$dir/mods" -c "$dir/config.ini"
+      - name: Upload Py reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factorio-test-${{ matrix.config }}-results
+          path: |
+            factorio-test-${{ matrix.config }}-data-dir/*.log
+            factorio-test-${{ matrix.config }}-data-dir/progression-report.txt
+          if-no-files-found: warn

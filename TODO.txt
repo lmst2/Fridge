@@ -24,7 +24,8 @@
 ## Pyanodons compatibility
 
 - [x] **Support standalone PyIndustry.** PyIndustry can be installed without PyAlienLife. Its warehouse capacity is now inherited independently of the full PyAlienLife/PyPostProcessing chest-capacity compatibility block. A dedicated CI configuration verifies the freezing warehouse matches `py-warehouse-basic` while PyAlienLife is absent.
-- [ ] **Review gameplay balance.** Review capacities, recipes, technology progression, and preservation behaviour in the context of Pyanodons. The existing prototype-capacity inheritance approach is considered sound; this review is about gameplay balance, not rewriting that compatibility mechanism.
+- [x] **Align full Py and PyHardMode recipes and technology progression.** Gate preservation equipment at Py1, logistic science, Py2 and Py3 according to its ordinary counterparts and actual ingredient unlocks. Both full-pack CI configurations verify these prerequisites and capacities.
+- [ ] **Review preservation gameplay balance.** Review capacities and preservation rates in the context of Pyanodons; this is separate from the completed recipe and technology progression work.
 
 ## Repository maintenance
 

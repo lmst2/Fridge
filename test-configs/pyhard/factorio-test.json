@@ -1,0 +1,11 @@
+{
+  "modPath": "../..",
+  "dataDirectory": "../../factorio-test-pyhard-data-dir",
+  "mods": [
+    "pymodpack",
+    "pyhardmode",
+    "enable-all-feature-flags"
+  ],
+  "gameSpeed": 1,
+  "outputTimeout": 600
+}

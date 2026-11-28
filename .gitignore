@@ -50,3 +50,5 @@ build/
 
 # Factorio Test runtime data, saves, logs and reports
 factorio-test-data-dir/
+factorio-test-py-data-dir/
+factorio-test-pyhard-data-dir/
