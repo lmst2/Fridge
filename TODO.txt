@@ -4,6 +4,16 @@
 
 - [ ] **Build a new automated release process.** Design it for this repository rather than restoring the inherited fork automation. Automate the agreed release steps for the current Factorio 2.1 target; settle versioning, packaging, changelog handling, and Mod Portal upload behaviour before implementation.
 
-## Mod behaviour
+## Preservation behaviour
 
-- [ ] **Revisit preservation-rate settings.** The existing request was to have separate spoilage-rate settings for refrigerators, trains, Space Age storage, and freezers. The current implementation has one rate shared by refrigerators, logistic refrigerators, preservation wagons, and inserters; freezing warehouses and Space Age platform bays stop spoilage completely. Confirm the intended behaviour before implementing the split.
+- [ ] **Separate preservation-rate settings.** Decide and implement the intended spoilage behaviour independently for refrigerators, preservation wagons, inserters, Space Age storage, and freezing warehouses. The current slowdown setting is shared by refrigerators, logistic refrigerators, preservation wagons, and inserters; freezing warehouses and Space Age platform bays currently use full-freeze behaviour.
+- [ ] **Fix the rate-1 scheduler early exit.** `OnTick` currently returns when the shared freezing-rate setting is 1. This also prevents full-freeze warehouses and Space Age platform storage from being processed. A rate of 1 should disable ordinary spoilage recovery without disabling full-freeze preservation.
+- [ ] **Validate preservation correctness.** Test whether items receive preservation only for time spent in eligible storage; whether a powered freezer maintains preservation under scheduler load; whether spoilage behaves correctly across warehouse power loss and restoration; whether existing saves upgrade correctly; and how UPS cost scales with the number of tracked inventories.
+
+## Pyanodons compatibility
+
+- [ ] **Review gameplay balance.** Review capacities, recipes, and preservation behaviour in the context of Pyanodons. The existing prototype-capacity inheritance approach is considered sound; this review is about gameplay balance, not rewriting that compatibility mechanism.
+
+## Repository maintenance
+
+- [ ] **Review historical Git branches.** Compare the old development and testing branches with current `main`, identify any useful changes not carried forward, and decide which branches can be archived or deleted.
