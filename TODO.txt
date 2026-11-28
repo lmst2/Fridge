@@ -1,6 +1,5 @@
 # TODO
 
-## Release process
 
 - [ ] **Fix per-version release numbering.** The workflow assigns the Factorio 2.0 package the bumped version and the Factorio 2.1 package the next patch version, but writes only the lower version back to `info.json`. On the next default patch release, the 2.0 package can reuse the previous 2.1 package's version, which the Mod Portal rejects.
 - [ ] **Establish the initial changelog baseline tag.** No Git tags are currently present on `main`. Until a baseline tag exists, `collect_changes.sh` falls back to the full Git history instead of only changes since the last release.
