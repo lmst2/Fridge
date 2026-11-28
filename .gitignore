@@ -57,3 +57,6 @@ drafts.txt
 ai.txt
 build/
 *.zip
+
+# Factorio Test runtime data, saves, logs and reports
+factorio-test-data-dir/

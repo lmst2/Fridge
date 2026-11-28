@@ -547,3 +547,9 @@ script.on_configuration_changed(function()
     local reset_timing = migrate_storage()
     init_entities(reset_timing)
 end)
+
+-- Register the regression suite only when Factorio Test is enabled. It is not
+-- a runtime dependency and has no effect in an ordinary game.
+if script.active_mods["factorio-test"] then
+    require("__factorio-test__/init")({ "tests.preservation" })
+end

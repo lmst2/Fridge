@@ -1,0 +1,68 @@
+name: Factorio Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Factorio 2.1.25 regression tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install Factorio Test CLI
+        run: npm install --global factorio-test-cli@3.7.0
+
+      - name: Cache Factorio headless
+        id: factorio-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/factorio
+          key: factorio-headless-2.1.25
+
+      - name: Download Factorio 2.1.25 headless
+        if: steps.factorio-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL "https://factorio.com/get-download/2.1.25/headless/linux64" | tar -xJ -C "$HOME"
+
+      - name: Add Factorio to PATH
+        run: echo "$HOME/factorio/bin/x64" >> "$GITHUB_PATH"
+
+      - name: Cache Factorio mods
+        uses: actions/cache@v6
+        with:
+          path: factorio-test-data-dir/mods/*.zip
+          key: factorio-mods-${{ hashFiles('factorio-test.lock.json') }}
+
+      - name: Install test mods
+        run: factorio-test mods install
+        env:
+          FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
+          FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
+
+      - name: Run regression tests
+        run: factorio-test run --verbose
+        env:
+          FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
+          FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
+
+      - name: Upload Factorio logs and test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factorio-test-results
+          path: factorio-test-data-dir/
+          if-no-files-found: warn

@@ -74,6 +74,28 @@ bin\x64\factorio.exe
 
 The junction points directly at the repository, so local testing reads the working tree without a separate copy or packaging step. If the repository is checked out elsewhere, change the second path in the `mklink` command.
 
+### Automated regression tests
+
+The repository uses [Factorio Test](https://github.com/GlassBricks/FactorioTest) to run integration tests inside the actual Factorio engine. The current suite covers refrigerator slowdown, newly inserted items, changed stack counts, preservation-rate history, rate-1 warehouse behaviour, warehouse power transitions, and inserter-held items.
+
+The checked-in **factorio-test.json** configures the suite to run this mod with Space Age enabled. The Factorio Test mod version is pinned in **factorio-test.lock.json**; GitHub Actions uses the Factorio Test CLI 3.7.0 and Factorio headless 2.1.25.
+
+To run the suite locally, install Node.js 18 or later and the CLI:
+
+```bat
+npm install --global factorio-test-cli@3.7.0
+factorio-test run --factorio-path "%USERPROFILE%\factorio-dev\bin\x64\factorio.exe"
+```
+
+The first run may need to download Factorio Test from the Mod Portal. If it is not already installed or cached, provide your Factorio account username and account token through the **FACTORIO_USERNAME** and **FACTORIO_TOKEN** environment variables. The account token is not the Mod Portal edit API key.
+
+The **Factorio Tests** GitHub Actions workflow runs on pushes, pull requests, and manual dispatch. To let it download the test framework, add these two repository secrets under **Settings → Secrets and variables → Actions**:
+
+- **FACTORIO_USERNAME** — your Factorio account username.
+- **FACTORIO_TOKEN** — your Factorio account token from [factorio.com/profile](https://factorio.com/profile).
+
+These are download credentials only. They are separate from **FACTORIO_MOD_PORTAL_EDIT_API_KEY**, which is used by the Mod Portal information workflow. Test logs and the JSON test report are uploaded as a workflow artifact.
+
 ## Origins and credits
 
 This is an independent fork and continuation, not an official collaboration with or endorsement by the upstream projects unless explicitly stated.
