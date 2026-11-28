@@ -1,5 +1,9 @@
 # TODO
 
+## Release process
+
+- [ ] **Build a new automated release process.** Design it for this repository rather than restoring the inherited fork automation. Automate the agreed release steps for the current Factorio 2.1 target; settle versioning, packaging, changelog handling, and Mod Portal upload behaviour before implementation.
+
 ## Mod behaviour
 
 - [ ] **Revisit preservation-rate settings.** The existing request was to have separate spoilage-rate settings for refrigerators, trains, Space Age storage, and freezers. The current implementation has one rate shared by refrigerators, logistic refrigerators, preservation wagons, and inserters; freezing warehouses and Space Age platform bays stop spoilage completely. Confirm the intended behaviour before implementing the split.
