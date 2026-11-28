@@ -123,7 +123,8 @@ jobs:
           )) {
             const path = String(test.path ?? "(unnamed)").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
             const errors = test.errors.join("\n").replaceAll("```", "'''");
-            write(`\n<details><summary>${path}</summary>\n\n```text\n${errors}\n```\n\n</details>\n`);
+            const fence = "```";
+            write("\n<details><summary>" + path + "</summary>\n\n" + fence + "text\n" + errors + "\n" + fence + "\n\n</details>\n");
           }
           NODE
 
