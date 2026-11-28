@@ -153,6 +153,11 @@ describe("preservation runtime", function()
 
     test("a count-changed stack becomes a new baseline before preservation resumes", function()
         local fridge = create_entity("refrigerater")
+
+        -- Isolate the slot-signature path. The count probe has its own
+        -- expedited-arrival behaviour, which is covered separately.
+        executor.probe_remove(fridge.unit_number)
+
         local stack = add_spoilable(fridge.get_inventory(defines.inventory.chest))
 
         after_ticks(22, function()
