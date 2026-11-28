@@ -1,0 +1,43 @@
+name: Update Mod Portal Information
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish these listing details to the Factorio Mod Portal"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: Preview or publish listing
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+
+      - name: Install dependency
+        run: python -m pip install -r scripts/requirements.txt
+
+      - name: Preview listing update
+        if: ${{ inputs.publish == false }}
+        run: python scripts/update_mod_portal_info.py
+
+      - name: Publish listing update
+        if: ${{ inputs.publish == true }}
+        run: python scripts/update_mod_portal_info.py --publish
+        env:
+          FACTORIO_MOD_PORTAL_EDIT_API_KEY: ${{ secrets.FACTORIO_MOD_PORTAL_EDIT_API_KEY }}

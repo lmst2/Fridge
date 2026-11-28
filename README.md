@@ -90,9 +90,33 @@ The project draws on code, fixes, compatibility work, and ideas from those devel
 - [Changelog](changelog.txt) — version-by-version changes.
 - [TODO](TODO.txt) — outstanding work and decisions.
 
+## Mod Portal information
+
+The public Mod Portal listing is maintained separately from this developer README:
+
+- `mod-portal/metadata.json` — title, summary, category, tags, licence, and source repository.
+- `mod-portal/description.md` — the long description shown on the Mod Portal.
+
+The **Update Mod Portal Information** workflow is manually triggered from GitHub Actions. Its default mode previews the information without sending anything. Select **Publish** only when you want to update the live listing. This workflow changes listing information only; it does not upload a mod release.
+
+To enable publishing:
+
+1. Create a Factorio API key at [factorio.com/profile](https://factorio.com/profile) with the **ModPortal: Edit Mods** permission.
+2. Add it to this repository under **Settings → Secrets and variables → Actions** as `FACTORIO_MOD_PORTAL_EDIT_API_KEY`.
+3. Open **Actions → Update Mod Portal Information → Run workflow**. Leave **Publish** unchecked to preview, or check it to send the update.
+
+The key needs no release-upload permission. Keep it in the GitHub Actions secret; do not commit it to the repository.
+
+You can preview locally with:
+
+```bat
+python -m pip install -r scripts/requirements.txt
+python scripts/update_mod_portal_info.py
+```
+
 ## Releases
 
-The current release target is Factorio 2.1. Releases are packaged and uploaded manually to the [Factorio Mod Portal](https://mods.factorio.com/mod/pyColdChainLogistics). This repository does not automate versioning, packaging, changelog generation, or publishing. The historical Factorio 2.0 release remains available on the Mod Portal but is no longer maintained.
+The current release target is Factorio 2.1. Releases are packaged and uploaded manually to the [Factorio Mod Portal](https://mods.factorio.com/mod/pyColdChainLogistics). This repository does not automate release versioning, packaging, changelog generation, or release uploads. The historical Factorio 2.0 release remains available on the Mod Portal but is no longer maintained.
 
 ## Licence
 

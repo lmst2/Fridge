@@ -1,0 +1,13 @@
+{
+  "title": "Py Cold Chain Logistics",
+  "summary": "Adds refrigerators, freezing warehouses, preservation wagons and inserters for spoilable items. Updated for Factorio 2.1 with Pyanodons and PyHardMode storage compatibility, plus upstream preservation and performance improvements.",
+  "category": "content",
+  "tags": [
+    "logistics",
+    "trains",
+    "logistic-network",
+    "storage"
+  ],
+  "license": "default_mit",
+  "source_url": "https://github.com/gbjnewman/pyColdChainLogistics"
+}
