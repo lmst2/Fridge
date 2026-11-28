@@ -224,6 +224,7 @@ describe("preservation runtime", function()
         platforms = {}
         next_position = 0
         config.freeze_rates = DEFAULT_RATE
+        config.skip_unchanged = false
         executor.reset_rate_history(game.tick)
     end)
 
@@ -243,6 +244,7 @@ describe("preservation runtime", function()
             storage.preservation_upgrade_test_unit = nil
         end
         config.freeze_rates = DEFAULT_RATE
+        config.skip_unchanged = false
         executor.reset_rate_history(game.tick)
     end)
 
@@ -605,6 +607,63 @@ describe("preservation runtime", function()
                         "Preservation did not resume after the transferred item became the baseline")
                 end)
             end)
+        end)
+    end)
+
+    test("large-factory optimisation finds count-neutral replacements at its freshness-drift limit", function()
+        assert(prototypes.item.jellynut
+            and prototypes.item.jellynut.get_spoil_ticks() > 0,
+            "The optimisation test requires the Space Age jellynut item")
+
+        config.skip_unchanged = true
+        local fridge = create_entity("refrigerater")
+        local inventory = fridge.get_inventory(defines.inventory.chest)
+        local stack = add_spoilable(inventory)
+        executor.probe_remove(fridge.unit_number)
+
+        after_ticks(22, function()
+            local entry = scheduler.entry_for(fridge.unit_number)
+            assert(entry and entry.slot_state_ready and entry.count == 1,
+                "The refrigerator did not establish its initial optimisation baseline")
+            assert(entry.deadline and entry.deadline > entry.last,
+                "The refrigerator did not record the original spoil deadline")
+
+            local slot_index
+            for i = 1, #inventory do
+                if inventory[i].valid_for_read
+                    and inventory[i].name == SPOILABLE_ITEM then
+                    slot_index = i
+                    break
+                end
+            end
+            assert(slot_index, "Could not find the original test stack")
+
+            assert(stack.set_stack { name = "jellynut", count = 1 },
+                "Could not replace the test stack with jellynut")
+            stack.spoil_tick = game.tick + 10000
+            local replacement_spoil_tick = stack.spoil_tick
+
+            local last = entry.last
+            local remaining = entry.deadline - last
+            local last_skipped_tick = last
+                + math.floor((remaining - 1) / config.SKIP_DRIFT)
+            local first_full_walk_tick = last_skipped_tick + 1
+
+            -- Probe the two sides of the threshold directly. This avoids
+            -- waiting hundreds of game ticks just to test the boundary.
+            executor.process_entry(entry, last_skipped_tick)
+            assert(entry.last == last,
+                "The optimisation performed a full walk before the drift limit")
+            assert(entry.slot_state[slot_index].name == SPOILABLE_ITEM,
+                "The skipped walk changed the previous slot baseline")
+
+            executor.process_entry(entry, first_full_walk_tick)
+            assert(entry.last == first_full_walk_tick,
+                "The optimisation did not perform a full walk at the drift limit")
+            assert(entry.slot_state[slot_index].name == "jellynut",
+                "The full walk did not detect the count-neutral item replacement")
+            assert(stack.spoil_tick == replacement_spoil_tick,
+                "The replacement received preservation for time before it was observed")
         end)
     end)
 
