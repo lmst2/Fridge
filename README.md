@@ -41,7 +41,7 @@ Large Factory Optimisation is off by default. Enabling it can reduce processing 
 
 ## Compatibility
 
-- **Factorio 2.0 and 2.1:** the release workflow builds separate packages for the two game versions. Each package declares its own exact Factorio version and minimum base dependency.
+- **Factorio 2.1:** this is the current supported game version. The older Factorio 2.0 release (0.4.0) remains available on the Mod Portal as a historical release, but 2.0 is no longer a maintained target.
 - **Space Age:** optional. Adds the freezing cargo bay and, when the required prototype is available, the freezing unloading bay.
 - **Pyanodons and PyHardMode:** when the relevant Pyanodons mods are installed, storage capacities are inherited from the corresponding vanilla or Pyanodons prototypes. This includes the final capacities after PyHardMode changes them. With PyIndustry installed, the freezing warehouse inherits the Py warehouse capacity.
 - **Factorio-Tiberium:** optional. When its fuel-cell prototype is available, the refrigerator recipe uses the Tiberium fuel cell instead of the uranium fuel cell.
@@ -89,7 +89,10 @@ The project draws on code, fixes, compatibility work, and ideas from those devel
 
 - [Changelog](changelog.txt) — version-by-version changes.
 - [TODO](TODO.txt) — outstanding work and decisions.
-- [Release instructions](.github/RELEASE.md) — packaging and Factorio Mod Portal publishing.
+
+## Releases
+
+The current release target is Factorio 2.1. Releases are packaged and uploaded manually to the [Factorio Mod Portal](https://mods.factorio.com/mod/pyColdChainLogistics). This repository does not automate versioning, packaging, changelog generation, or publishing. The historical Factorio 2.0 release remains available on the Mod Portal but is no longer maintained.
 
 ## Licence
 
