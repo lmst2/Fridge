@@ -13,18 +13,18 @@ Refrigeration and preservation logistics for spoilable items in Factorio. The mo
 - **Freezing warehouse** — large, powered storage that stops spoilage completely while it is operating.
 - **Preservation wagon** — a cargo wagon that slows spoilage during rail transport.
 - **Preservation inserters** — fast, long-handed, bulk, and stack variants that slow spoilage while holding items.
-- **Space Age cargo handling** — a freezing cargo bay and, where supported, a freezing unloading bay add bonus capacity to the platform hub. The platform preservation implementation is still under validation; see Known limitations.
+- **Space Age cargo handling** — freezing cargo bays and, where supported, freezing unloading bays receive a deterministic share of the platform hub's expanded inventory. Only ranges allocated to this mod's freezing bays are preserved.
 - **Preservation scheduler** — preservation work is distributed across ticks using a workload budget and adaptive refresh intervals, rather than sweeping every tracked inventory in one tick.
 
 ## Preservation behaviour
 
 - The **Freezing Rate** setting is shared by refrigerators, logistic refrigerators, preservation wagons, and preservation inserters. Its default is 20; a value of 1 means normal spoilage.
 - A **Freezing Warehouse** stops spoilage while it has power. If it loses power, its contents spoil normally.
-- Space Age freezing bays contribute bonus capacity to the platform hub. The current implementation does not yet guarantee that it selects exactly those added slots; see Known limitations.
+- Space Age freezing bays preserve only their allocated quality-adjusted ranges. Connected ordinary cargo bays advance the allocation, so freezing bays separated by ordinary bays retain distinct, non-consecutive ranges. The hub's native inventory and ranges allocated to ordinary bays are not preserved.
 
 ## Known limitations
 
-- **Space Age bonus-slot selection:** the runtime currently associates freezing bays with a platform by surface and uses their combined capacity as a cap on the number of spoilable hub stacks it processes. It does not yet identify the exact slot indices contributed by those bays, so it cannot guarantee that only bay-added slots are preserved.
+- **Space Age slot allocation is a mod convention:** Factorio exposes one shared hub inventory and connected cargo-bay capacities, but no bay-to-slot ownership mapping. This mod assigns each connected bay a contiguous range in ascending entity unit-number order. The allocation is deterministic, but it is not a game-defined ownership boundary.
 
 ## In-game settings
 
@@ -82,7 +82,7 @@ The junction points directly at the repository, so local testing reads the worki
 
 ### Automated regression tests
 
-The repository uses [Factorio Test](https://github.com/GlassBricks/FactorioTest) to run integration tests inside the actual Factorio engine. The current suite covers refrigerator slowdown, newly inserted items, changed stack counts, preservation-rate history, rate-1 warehouse behaviour, warehouse power transitions, and inserter-held items.
+The repository uses [Factorio Test](https://github.com/GlassBricks/FactorioTest) to run integration tests inside the actual Factorio engine. The suite covers refrigerator slowdown, newly inserted items, changed stack counts, preservation-rate history, rate-1 warehouse behaviour, warehouse power transitions, inserter-held items, and Space Age platform preservation. The platform tests cover the mod-defined bay allocation order, quality-scaled capacities, ordinary bays between freezing bays, the hub's native slots, initial scheduler workload, and newly inserted platform items.
 
 The checked-in **factorio-test.json** configures the suite to run this mod with Space Age enabled. The Factorio Test mod version is pinned in **factorio-test.lock.json**; GitHub Actions uses the Factorio Test CLI 3.7.0 and Factorio headless 2.1.25.
 

@@ -104,9 +104,6 @@ function config.refresh()
     if period_max < config.PERIOD_MIN then period_max = config.PERIOD_MIN end
     config.PERIOD_MAX = period_max   -- slowest refresh: 5 s of game time
 
-    config.platform_capacity =
-        settings.startup["fridge-space-plantform-capacity"].value
-
     -- Skip re-walking a container whose item count has not moved. Off by
     -- default; the setting description spells out the trade. See executor.
     config.skip_unchanged =

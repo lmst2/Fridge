@@ -29,7 +29,7 @@
 --   deadline     earliest tick anything it holds spoils
 --   primed       has completed a real read since it was (re)created
 --   count        item total at the last walk, for the large-factory skip
---   slot_state   per-slot {name, count, spoil_tick} baseline (containers)
+--   slot_state   per-slot {name, count, spoil_tick} baseline (containers/platforms)
 --   stack_state  held-stack {name, count, spoil_tick} baseline (inserters)
 --   powered      previous warehouse proxy power-threshold state
 -- }
@@ -280,7 +280,7 @@ local arrivals_tick, arrivals_work = -1, 0
 function scheduler.queue_add(entry)
     if storage.index[entry.key] then return end
 
-    entry.work = entry.to and (entry.to - entry.from + 1) or 1
+    entry.work = entry.work or (entry.to and (entry.to - entry.from + 1) or 1)
     entry.last = game.tick
     entry.rate = 0
 

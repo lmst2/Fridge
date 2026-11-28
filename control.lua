@@ -20,7 +20,7 @@ local executor = require("script.executor")
 
 local floor = math.floor
 
-local PRESERVATION_STATE_VERSION = 1
+local PRESERVATION_STATE_VERSION = 2
 
 ---- Tracked entities ----
 
@@ -64,6 +64,86 @@ describe({ "preservation-platform-warehouse",
            "preservation-platform-unloading-bay" },
          { kind = "bay" })
 
+--- Rebuild one platform entry from the hub's actual connected cargo bays.
+-- The hub API excludes disconnected bays and distinguishes platform hubs from
+-- cargo landing pads. Ordinary cargo bays are retained in the capacity layout,
+-- even though only this mod's freezing bays are added to the preservation list.
+local function refresh_platform(hub, tick, excluded_bay)
+    if not (hub and hub.valid and hub.type == "space-platform-hub") then return end
+
+    local connected_bays = {}
+    for _, bay in ipairs(hub.get_cargo_bays()) do
+        if bay ~= excluded_bay and bay.valid
+            and bay.cargo_bay_connection_owner == hub then
+            connected_bays[#connected_bays + 1] = bay
+        end
+    end
+    table.sort(connected_bays, function(a, b) return a.unit_number < b.unit_number end)
+
+    local preservation_bays = {}
+    for _, bay in ipairs(connected_bays) do
+        local spec = TRACKED[bay.name]
+        if spec and spec.kind == "bay" then
+            preservation_bays[#preservation_bays + 1] = bay
+        end
+    end
+
+    local surface_name = hub.surface.name
+    local key = scheduler.platform_key(surface_name)
+    local entry = scheduler.entry_for(key)
+
+    if #preservation_bays == 0 then
+        if entry then
+            executor.probe_remove(surface_name)
+            executor.forget(entry.key)
+            scheduler.queue_remove(entry.key)
+        end
+        return
+    end
+
+    local work, signature = executor.platform_work(hub, connected_bays)
+    local now = tick or game.tick
+
+    if entry then
+        local layout_changed = entry.bay_signature ~= signature
+        entry.entity = hub
+        entry.bays = preservation_bays
+        entry.connected_bays = connected_bays
+        entry.bay_signature = signature
+        if layout_changed then
+            -- A connected bay was added, removed, or changed quality. Its
+            -- slot range may have shifted, so discard the old slot baselines.
+            entry.slot_state = {}
+            entry.slot_state_ready = false
+            entry.last = now
+            entry.deadline = nil
+            entry.count = nil
+            entry.primed = false
+            executor.forget(entry.key)
+            scheduler.expedite(entry, now)
+        end
+        scheduler.set_work(entry, work)
+    else
+        scheduler.queue_add {
+            key = key,
+            kind = "platform",
+            entity = hub,
+            surface = surface_name,
+            bays = preservation_bays,
+            connected_bays = connected_bays,
+            full_freeze = true,
+            slot_state = {},
+            slot_state_ready = false,
+            bay_signature = signature,
+            work = work,
+        }
+    end
+
+    if config.probes_on then
+        executor.probe_add { surface = surface_name }
+    end
+end
+
 --- The tracked names that exist in this game, as a find_entities_filtered list.
 -- The stack inserter needs Space Age and the unloading bay additionally needs
 -- Factorio 2.1; filtering on the prototype covers both without version guards.
@@ -84,30 +164,8 @@ local function track(entity)
     if not spec then return end
 
     if spec.kind == "bay" then
-        -- Bays feed the platform hub entry for their surface.
-        local surface_name = entity.surface.name
-        local key = scheduler.platform_key(surface_name)
-        local entry = scheduler.entry_for(key)
-        if entry then
-            entry.bays[#entry.bays + 1] = entity
-            -- A new bay raises the hub's capacity and adds slots holding items
-            -- that may be near expiry. Bring the entry forward so its next walk
-            -- reads them, and its work (hence the scheduler's total) tracks the
-            -- new bay at once instead of lagging until the entry's next due tick.
-            -- expedite() leaves `last` alone, so recovery stays elapsed-correct.
-            scheduler.expedite(entry, game.tick)
-        else
-            scheduler.queue_add {
-                key = key,
-                kind = "platform",
-                surface = surface_name,
-                bays = { entity },
-                full_freeze = true,
-            }
-        end
-        if config.probes_on then
-            executor.probe_add { surface = surface_name }
-        end
+        local hub = entity.cargo_bay_connection_owner
+        if hub and hub.valid then refresh_platform(hub, game.tick) end
         return
     end
 
@@ -176,7 +234,17 @@ end
 -- cloned freezer was never tracked.
 local function OnEntityCreated(event)
     local entity = event.created_entity or event.entity or event.destination
-    if entity and entity.valid then track(entity) end
+    if not (entity and entity.valid) then return end
+
+    local spec = TRACKED[entity.name]
+    if spec then
+        track(entity)
+    elseif entity.type == "cargo-bay" then
+        -- A newly connected ordinary bay can bring an older freezing bay into
+        -- the hub's connected set, so refresh on every cargo-bay construction.
+        local hub = entity.cargo_bay_connection_owner
+        if hub and hub.valid then refresh_platform(hub, event.tick) end
+    end
 end
 
 --- @function OnTrainCreated
@@ -202,31 +270,20 @@ local function OnEntityRemoved(event)
     local entity = event.entity
     if not (entity and entity.valid) then return end
 
-    local spec = TRACKED[entity.name]
-    if not spec then return end
-
-    if spec.kind == "bay" then
-        local entry = scheduler.entry_for(scheduler.platform_key(entity.surface.name))
-        if not entry then return end
-        local bays = entry.bays
-        for i = 1, #bays do
-            if bays[i] == entity then
-                bays[i] = bays[#bays]
-                bays[#bays] = nil
-                break
-            end
+    if entity.type == "cargo-bay" then
+        local hub = entity.cargo_bay_connection_owner
+        if not (hub and hub.valid and hub.type == "space-platform-hub") then
+            local platform = entity.surface.platform
+            hub = platform and platform.hub
         end
-        if #bays == 0 then
-            executor.probe_remove(entity.surface.name)
-            executor.forget(entry.key)
-            scheduler.queue_remove(entry.key)
-        else
-            -- One fewer bay: re-walk so the entry's work drops to the smaller
-            -- capacity now rather than staying inflated until its next due tick.
-            scheduler.expedite(entry, event.tick)
+        if hub and hub.valid then
+            refresh_platform(hub, event.tick, entity)
         end
         return
     end
+
+    local spec = TRACKED[entity.name]
+    if not spec then return end
 
     local entry = scheduler.entry_for(entity.unit_number)
     if entry and entry.proxy and entry.proxy.valid then entry.proxy.destroy() end
@@ -277,7 +334,8 @@ local function reset_preservation_timing(tick)
     for _, entry in pairs(storage.queue) do
         entry.last = tick
         entry.count = nil
-        if entry.kind == "container" or entry.kind == "warehouse" then
+        if entry.kind == "container" or entry.kind == "warehouse"
+            or entry.kind == "platform" then
             entry.slot_state = {}
             entry.slot_state_ready = false
         elseif entry.kind == "inserter" then
@@ -385,6 +443,7 @@ local function init_entities(reset_timing)
                     slot_state_ready = entry.slot_state_ready,
                     stack_state = entry.stack_state,
                     stack_state_ready = entry.stack_state_ready,
+                    bay_signature = entry.bay_signature,
                 }
             end
         end
@@ -427,6 +486,20 @@ local function init_entities(reset_timing)
 
             elseif entry.kind == "container" then
                 if reset_timing or not known.slot_state_ready then
+                    entry.slot_state = {}
+                    entry.slot_state_ready = false
+                    entry.last = now
+                else
+                    entry.slot_state = known.slot_state or {}
+                    entry.slot_state_ready = true
+                    if known.last and known.last < entry.last then
+                        entry.last = known.last
+                    end
+                end
+
+            elseif entry.kind == "platform" then
+                if reset_timing or not known.slot_state_ready
+                    or known.bay_signature ~= entry.bay_signature then
                     entry.slot_state = {}
                     entry.slot_state_ready = false
                     entry.last = now
@@ -491,6 +564,9 @@ local function init_events()
     for _, name in pairs(tracked_names()) do
         filter[#filter + 1] = { filter = "name", name = name }
     end
+    -- Track ordinary cargo bays too: they can connect or disconnect a freezing
+    -- bay and shift the slot ranges contributed by bays later in the chain.
+    filter[#filter + 1] = { filter = "type", type = "cargo-bay" }
 
     for _, event in pairs {
         defines.events.on_built_entity,                 -- player built

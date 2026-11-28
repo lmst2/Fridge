@@ -22,6 +22,7 @@ assert(prototypes.item[SPOILABLE_ITEM]
     "The preservation tests require Space Age and its yumako item")
 
 local fixtures
+local platforms
 local next_position
 
 local function register_fixture(entity)
@@ -56,6 +57,58 @@ local function create_warehouse()
     assert(proxy, "Building a preservation warehouse did not create its power proxy")
     register_fixture(proxy)
     return warehouse, proxy
+end
+
+local function create_platform()
+    local platform = game.forces.player.create_space_platform {
+        name = "preservation-test-" .. game.tick .. "-" .. (#platforms + 1),
+        planet = "nauvis",
+        starter_pack = {
+            name = "space-platform-starter-pack",
+            quality = "normal",
+        },
+    }
+    assert(platform, "Could not create the test space platform")
+
+    local hub = platform.apply_starter_pack(true)
+    assert(hub, "Could not apply the test platform starter pack")
+    platforms[#platforms + 1] = platform
+    return platform, hub
+end
+
+local function extend_platform(platform, first_x, last_x)
+    local tiles = {}
+    for x = first_x, last_x do
+        for y = -2, 1 do
+            tiles[#tiles + 1] = {
+                name = "space-platform-foundation",
+                position = { x = x, y = y },
+            }
+        end
+    end
+    platform.surface.set_tiles(tiles, false, false, false, false)
+end
+
+local function create_platform_bay(platform, name, position, quality)
+    local bay = platform.surface.create_entity {
+        name = name,
+        position = position,
+        quality = quality or "normal",
+        force = game.forces.player,
+        raise_built = true,
+    }
+    assert(bay, "Could not create platform cargo bay " .. name)
+    assert(bay.cargo_bay_connection_owner == platform.hub,
+        "Test cargo bay did not connect to its platform hub")
+    return register_fixture(bay)
+end
+
+local function add_spoilable_at(inventory, index)
+    local stack = inventory[index]
+    assert(stack and stack.set_stack { name = SPOILABLE_ITEM, count = 1 },
+        "Could not put the test item into inventory slot " .. index)
+    stack.spoil_tick = game.tick + 10000
+    return stack
 end
 
 local function add_spoilable(inventory)
@@ -102,6 +155,7 @@ end
 describe("preservation runtime", function()
     before_each(function()
         fixtures = {}
+        platforms = {}
         next_position = 0
         config.freeze_rates = DEFAULT_RATE
         executor.reset_rate_history(game.tick)
@@ -110,6 +164,9 @@ describe("preservation runtime", function()
     after_each(function()
         for i = #fixtures, 1, -1 do
             destroy_fixture(fixtures[i])
+        end
+        for i = #platforms, 1, -1 do
+            if platforms[i].valid then platforms[i].destroy(1) end
         end
         config.freeze_rates = DEFAULT_RATE
         executor.reset_rate_history(game.tick)
@@ -270,6 +327,105 @@ describe("preservation runtime", function()
                 assert(held_stack.valid_for_read, "The inserter's test item unexpectedly spoiled")
                 assert(held_stack.spoil_tick > baseline,
                     "A preservation inserter did not extend its held item's spoil tick")
+            end)
+        end)
+    end)
+
+    test("a platform preserves only the ranges allocated to connected freezing bays", function()
+        local platform, hub = create_platform()
+        extend_platform(platform, 4, 15)
+
+        local freezing_legendary = create_platform_bay(
+            platform, "preservation-platform-warehouse", { x = 6, y = 0 }, "legendary")
+        local ordinary = create_platform_bay(
+            platform, "cargo-bay", { x = 10, y = 0 }, "normal")
+        local freezing_normal = create_platform_bay(
+            platform, "preservation-platform-warehouse", { x = 14, y = 0 }, "normal")
+
+        local bays = hub.get_cargo_bays()
+        table.sort(bays, function(a, b) return a.unit_number < b.unit_number end)
+        assert(#bays == 3, "Expected three connected cargo bays on the test platform")
+
+        local inventory = hub.get_inventory(defines.inventory.hub_main)
+        local base_size = hub.prototype.get_inventory_size(
+            defines.inventory.hub_main, hub.quality.name)
+        local cursor = base_size
+        local ranges = {}
+        local total_bonus = 0
+        for _, bay in ipairs(bays) do
+            local capacity = bay.prototype.get_inventory_size_bonus(bay.quality.name)
+            ranges[bay.unit_number] = { from = cursor + 1, to = cursor + capacity }
+            cursor = cursor + capacity
+            if bay.name == "preservation-platform-warehouse" then
+                total_bonus = total_bonus + capacity
+            end
+        end
+
+        assert(#inventory == cursor,
+            "Hub inventory size did not match its base size plus connected bay bonuses")
+        assert(ranges[freezing_legendary.unit_number].to
+            - ranges[freezing_legendary.unit_number].from + 1 == 50,
+            "Legendary freezing bay did not contribute its quality-scaled 50 slots")
+        assert(ranges[ordinary.unit_number].to
+            - ranges[ordinary.unit_number].from + 1 == 20,
+            "Ordinary cargo bay did not contribute 20 slots")
+        assert(ranges[freezing_normal.unit_number].to
+            - ranges[freezing_normal.unit_number].from + 1 == 20,
+            "Normal freezing bay did not contribute 20 slots")
+
+        local entry = scheduler.entry_for(scheduler.platform_key(platform.surface.name))
+        assert(entry and entry.work == total_bonus,
+            "The platform's initial scheduler workload did not include its freezing-bay slots")
+
+        local base_stack = add_spoilable_at(inventory, 1)
+        local first_stack = add_spoilable_at(
+            inventory, ranges[freezing_legendary.unit_number].from)
+        local ordinary_stack = add_spoilable_at(
+            inventory, ranges[ordinary.unit_number].from)
+        local last_stack = add_spoilable_at(
+            inventory, ranges[freezing_normal.unit_number].from)
+
+        after_ticks(22, function()
+            local base_baseline = base_stack.spoil_tick
+            local first_baseline = first_stack.spoil_tick
+            local ordinary_baseline = ordinary_stack.spoil_tick
+            local last_baseline = last_stack.spoil_tick
+
+            after_ticks(22, function()
+                assert(first_stack.spoil_tick > first_baseline,
+                    "The legendary freezing bay's slots were not preserved")
+                assert(last_stack.spoil_tick > last_baseline,
+                    "The normal freezing bay's slots were not preserved")
+                assert(base_stack.spoil_tick == base_baseline,
+                    "The hub's original inventory was incorrectly preserved")
+                assert(ordinary_stack.spoil_tick == ordinary_baseline,
+                    "An ordinary cargo bay's slots were incorrectly preserved")
+            end)
+        end)
+    end)
+
+    test("a new item in a freezing platform bay is not preserved before its first observation", function()
+        local platform, hub = create_platform()
+        extend_platform(platform, 4, 7)
+        create_platform_bay(
+            platform, "preservation-platform-warehouse", { x = 6, y = 0 }, "normal")
+
+        local inventory = hub.get_inventory(defines.inventory.hub_main)
+        local first_bonus_slot = hub.prototype.get_inventory_size(
+            defines.inventory.hub_main, hub.quality.name) + 1
+
+        after_ticks(35, function()
+            local stack = add_spoilable_at(inventory, first_bonus_slot)
+            local inserted_spoil_tick = stack.spoil_tick
+
+            after_ticks(7, function()
+                assert(stack.spoil_tick == inserted_spoil_tick,
+                    "A newly inserted platform item received retroactive preservation")
+
+                after_ticks(22, function()
+                    assert(stack.spoil_tick > inserted_spoil_tick,
+                        "Platform preservation did not resume after the new item became its baseline")
+                end)
             end)
         end)
     end)

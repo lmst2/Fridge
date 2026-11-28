@@ -349,22 +349,15 @@ local function recovery_for(entry, elapsed, tick)
     return recover + recovery_at_rate(cursor, tick, rate)
 end
 
---- How many hub slots one freezing bay grants - the slots it must keep frozen.
---
--- A cargo bay's inventory_size_bonus scales with the bay's own quality: a
--- legendary Freezing Cargo Bay hands the hub 50 slots where a normal one hands
--- it the 20 the setting asks for. Charging every bay the flat setting therefore
--- left most of a quality bay's own capacity thawing in a hub the player had
--- built specifically to keep it frozen.
---
--- Factorio 2.1 answers this outright. 2.0 scales the bonus identically but
--- exposes nothing that reads it, so fall back there to the engine's own rule -
--- a quality level adds 30% of the base, rounded down - which was checked
--- against measured hub growth for bonuses of 7, 13, 20 and 200 at every quality
--- on both branches. Only 2.0 ever takes that path, and 2.0 no longer changes.
---
--- Cached per prototype and quality alongside the rest of the prototype data:
--- none of it can change without a reload.
+---- Space Age platform slots ----
+
+local PRESERVATION_BAYS = {
+    ["preservation-platform-warehouse"] = true,
+    ["preservation-platform-unloading-bay"] = true,
+}
+
+--- How many slots a cargo bay adds to its hub, adjusted for its own quality.
+-- Cached per prototype and quality; neither can change without a reload.
 local function bay_capacity(bay)
     local quality = bay.quality
     local name = quality and quality.name or "normal"
@@ -374,39 +367,83 @@ local function bay_capacity(bay)
         bay_bonus[bay.name] = by_quality
     end
     local bonus = by_quality[name]
-    if not bonus then
-        local ok, granted = pcall(function()
-            return bay.prototype.get_inventory_size_bonus(name)
-        end)
-        if ok and granted then
-            bonus = granted
-        else
-            bonus = floor(config.platform_capacity
-                          * (1 + 0.3 * ((quality and quality.level) or 0)))
-        end
+    if bonus == nil then
+        bonus = bay.prototype.get_inventory_size_bonus(name) or 0
         by_quality[name] = bonus
     end
     return bonus
 end
 
+--- Allocate deterministic hub inventory ranges to connected cargo bays.
+--
+-- Factorio exposes one shared hub inventory, not separate bay inventories or
+-- per-slot bay ownership. The mod therefore defines an allocation policy:
+-- connected bays are ordered by unit_number (creation order), then each bay's
+-- quality-adjusted capacity receives a contiguous block after the hub's native
+-- inventory. Ordinary bays advance the cursor but are not preserved; freezing
+-- bays contribute ranges to the walk. This keeps their ranges separate when
+-- ordinary bays sit between them.
+--
+-- @return array ranges, number of slots to walk, string bay-layout signature
+local function platform_ranges(hub, inventory_size, connected_bays)
+    local quality = hub.quality
+    local base_size = hub.prototype.get_inventory_size(
+        defines.inventory.hub_main, quality and quality.name or "normal")
+    if not base_size then return {}, 0, "" end
+
+    local ranges = {}
+    local work = 0
+    local cursor = base_size + 1
+    local signature = {}
+    local bays = connected_bays or hub.get_cargo_bays()
+    if not connected_bays then
+        table.sort(bays, function(a, b) return a.unit_number < b.unit_number end)
+    end
+
+    for _, bay in ipairs(bays) do
+        if bay.valid and bay.cargo_bay_connection_owner == hub then
+            local bay_quality = bay.quality
+            local quality_name = bay_quality and bay_quality.name or "normal"
+            local capacity = bay_capacity(bay)
+
+            signature[#signature + 1] = table.concat({
+                bay.unit_number, bay.name, quality_name, capacity,
+            }, ":")
+
+            if capacity > 0 then
+                local from = cursor
+                local to = cursor + capacity - 1
+                if inventory_size and from <= inventory_size then
+                    if to > inventory_size then to = inventory_size end
+                    if PRESERVATION_BAYS[bay.name] then
+                        ranges[#ranges + 1] = { from = from, to = to }
+                        work = work + to - from + 1
+                    end
+                end
+                cursor = cursor + capacity
+            end
+        end
+    end
+
+    return ranges, work, table.concat(signature, "|")
+end
+
+--- Estimate the platform entry's initial scheduler workload and layout.
+function executor.platform_work(hub, connected_bays)
+    local inv = hub.get_inventory(defines.inventory.hub_main)
+    if not inv then return 1, "" end
+    local _, work, signature = platform_ranges(hub, #inv, connected_bays)
+    return work > 0 and work or 1, signature
+end
+
 --- Find what an entry preserves, and how much of it.
--- @return LuaInventory|nil, number|nil The inventory and any stack cap, or nil
---   if this entry has nothing to do right now
+-- @return LuaInventory|nil, number|nil The inventory and its stack cap/ranges,
+--   or nil if this entry has nothing to do right now
 local function contents_of(entry)
     local kind = entry.kind
 
     if kind == "platform" then
-        -- Surviving bays set the capacity, so drop dead ones as we count. The
-        -- hub is cached; the list is unordered, so swap the last one down.
         local bays = entry.bays
-        for i = #bays, 1, -1 do
-            if not (bays[i] and bays[i].valid) then
-                bays[i] = bays[#bays]
-                bays[#bays] = nil
-            end
-        end
-        if #bays == 0 then return nil end
-
         local hub = entry.entity
         if not (hub and hub.valid) then
             local surface = game.surfaces[entry.surface]
@@ -417,12 +454,20 @@ local function contents_of(entry)
             executor.forget(entry.key)
         end
         if not hub then return nil end
-        -- Every survivor is valid by now, and each one is worth whatever its
-        -- own quality granted the hub, so the cap matches the slots that were
-        -- actually added.
-        local capacity = 0
-        for i = 1, #bays do capacity = capacity + bay_capacity(bays[i]) end
-        return inv_for(entry.key, hub, defines.inventory.hub_main), capacity
+
+        for i = #bays, 1, -1 do
+            if not (bays[i] and bays[i].valid
+                and bays[i].cargo_bay_connection_owner == hub) then
+                bays[i] = bays[#bays]
+                bays[#bays] = nil
+            end
+        end
+        if #bays == 0 then return nil end
+
+        local inv = inv_for(entry.key, hub, defines.inventory.hub_main)
+        local ranges = platform_ranges(hub, #inv, entry.connected_bays)
+        if #ranges == 0 then return nil end
+        return inv, ranges
     end
 
     if kind == "warehouse" and entry.proxy.energy <= config.WAREHOUSE_ENERGY then
@@ -435,7 +480,26 @@ end
 --- Is this entry still real? Cleans up after itself if not.
 local function alive(entry)
     if entry.kind == "platform" then
-        if entry.bays[1] then return true end
+        local hub = entry.entity
+        if not (hub and hub.valid) then
+            local surface = game.surfaces[entry.surface]
+            hub = surface and surface.platform and surface.platform.hub
+            entry.entity = hub
+            executor.forget(entry.key)
+        end
+        if hub and hub.valid then
+            local bays = entry.bays or {}
+            entry.bays = bays
+            for i = #bays, 1, -1 do
+                local bay = bays[i]
+                if not (bay and bay.valid
+                    and bay.cargo_bay_connection_owner == hub) then
+                    bays[i] = bays[#bays]
+                    bays[#bays] = nil
+                end
+            end
+            if #bays > 0 then return true end
+        end
     else
         local entity = entry.entity
         if entity and entity.valid then
@@ -507,7 +571,8 @@ local function process(entry, tick)
     end
 
     local slot_state
-    if entry.kind == "container" or entry.kind == "warehouse" then
+    if entry.kind == "container" or entry.kind == "warehouse"
+        or entry.kind == "platform" then
         slot_state = entry.slot_state
         if not slot_state then
             slot_state = {}
@@ -528,11 +593,26 @@ local function process(entry, tick)
         return 0
     end
 
-    local to = entry.to or #inv
-    local scanned, deadline = walk(inv, stacks_for(entry.key),
-                                   entry.from or 1, to,
-                                   recover, tick, cap,
-                                   slot_state, entry.slot_state_ready)
+    local scanned, deadline
+    if entry.kind == "platform" then
+        scanned = 0
+        for _, range in ipairs(cap) do
+            local cost, range_deadline = walk(
+                inv, stacks_for(entry.key), range.from, range.to,
+                recover, tick, nil, slot_state, entry.slot_state_ready)
+            scanned = scanned + cost
+            if range_deadline and (not deadline or range_deadline < deadline) then
+                deadline = range_deadline
+            end
+        end
+        if scanned < 1 then scanned = 1 end
+    else
+        local to = entry.to or #inv
+        scanned, deadline = walk(inv, stacks_for(entry.key),
+                                 entry.from or 1, to,
+                                 recover, tick, cap,
+                                 slot_state, entry.slot_state_ready)
+    end
     if slot_state then entry.slot_state_ready = true end
     scheduler.set_work(entry, scanned)
     entry.deadline = deadline
