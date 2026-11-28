@@ -9,6 +9,3 @@
 
 - [ ] **Revisit preservation-rate settings.** The existing request was to have separate spoilage-rate settings for refrigerators, trains, Space Age storage, and freezers. The current implementation has one rate shared by refrigerators, logistic refrigerators, preservation wagons, and inserters; freezing warehouses and Space Age platform bays stop spoilage completely. Confirm the intended behaviour before implementing the split.
 
-## Discussion monitoring
-
-- [ ] **Confirm the watcher target.** The GitHub workflow currently polls the original upstream `Fridge` discussion page and filters replies from `LightningMaster`. The current project listing is `pyColdChainLogistics`. Keep the upstream target if that is intentional; otherwise, retarget the watcher to this mod's listing.

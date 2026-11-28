@@ -90,7 +90,6 @@ The project draws on code, fixes, compatibility work, and ideas from those devel
 - [Changelog](changelog.txt) — version-by-version changes.
 - [TODO](TODO.txt) — outstanding work and decisions.
 - [Release instructions](.github/RELEASE.md) — packaging and Factorio Mod Portal publishing.
-- [Discussion monitoring](.github/PORTAL_WATCH.md) — the scope and operation of the upstream Fridge discussion watcher.
 
 ## Licence
 
