@@ -5,8 +5,13 @@ local config = require("script.config")
 test("the refrigeration mod loads in the selected game configuration", function()
     assert(prototypes.entity["refrigerater"],
         "The refrigeration entity prototype is missing")
-    assert(config.freeze_rates and config.freeze_rates >= 1,
-        "The runtime preservation-rate setting was not loaded")
+    assert(config.rates
+        and config.rates.fridge >= 0
+        and config.rates.wagon >= 0
+        and config.rates.inserter >= 0
+        and config.rates.warehouse >= 0
+        and config.rates.platform >= 0,
+        "The five runtime preservation-rate settings were not loaded")
     assert(config.SLOT_BUDGET and config.SLOT_BUDGET > 0,
         "The scheduler slot budget was not loaded")
 

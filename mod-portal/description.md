@@ -6,7 +6,7 @@ Refrigeration and cold-chain logistics for spoilable items in Factorio 2.1. Pres
 
 - **Refrigerators** — slow item spoilage by 20× by default. The preservation rate is configurable.
 - **Logistic refrigerators** — passive-provider, requester and buffer variants for automated storage and distribution.
-- **Freezing warehouse** — large, powered storage that stops spoilage while operating. Its power consumption and stored energy capacity are configurable.
+- **Freezing warehouse** — large, powered storage with a configurable preservation rate. Preservation operates only while the warehouse has power.
 - **Preservation wagon** — refrigerated cargo transport that slows spoilage during rail journeys.
 - **Preservation inserters** — fast, long-handed and bulk variants keep spoilable items fresh while held. A stack variant is available with Space Age.
 - **Space Age cargo handling** — a freezing cargo bay and, where supported, a freezing unloading bay add bonus capacity to the platform hub. Factorio exposes one shared hub inventory, so this mod assigns connected bays deterministic ranges in ascending entity unit-number order. Only ranges allocated to this mod's freezing bays are preserved; the hub's original slots and ordinary cargo-bay ranges are not. Quality-scaled capacities and bays separated by ordinary cargo bays are accounted for.
@@ -14,11 +14,13 @@ Refrigeration and cold-chain logistics for spoilable items in Factorio 2.1. Pres
 
 ## Preservation settings
 
-The **Freezing Rate** setting controls the spoilage slowdown for refrigerators, logistic refrigerators, preservation wagons and preservation inserters. Its default is 20.
+Preservation rates are independently configurable for refrigerators and logistic refrigerators, preservation wagons, preservation inserters, powered freezing warehouses, and Space Age freezing-bay storage.
 
-Additional settings control storage capacities, freezing-warehouse power, the preservation workload budget, refresh intervals, how quickly machine-fed items are detected, and an optional large-factory optimisation. These are available in Factorio's Mod settings.
+All five settings use the same scale: **0** stops spoilage completely, **1** gives normal spoilage, and **2–100** slows spoilage by that factor. The default is 20 for refrigerators, wagons and inserters; 0 for freezing warehouses and Space Age storage. A freezing warehouse preserves items only while it has power.
 
-A freezing warehouse stops spoilage while it has power. If it runs out of power, its contents spoil normally. On Space Age platforms, this mod allocates the shared hub inventory to connected cargo bays in entity unit-number order and preserves only the ranges assigned to its freezing bays. This is a deterministic mod-defined allocation, not a separate inventory for each bay.
+Existing saves migrate the previous shared rate to the new wagon and inserter settings. Additional settings control storage capacities, freezing-warehouse power, the preservation workload budget, refresh intervals, how quickly machine-fed items are detected, and an optional large-factory optimisation.
+
+On Space Age platforms, this mod allocates the shared hub inventory to connected cargo bays in entity unit-number order and preserves only the ranges assigned to its freezing bays. This is a deterministic mod-defined allocation, not a separate inventory for each bay.
 
 ## Compatibility
 

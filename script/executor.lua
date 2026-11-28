@@ -248,33 +248,68 @@ end
 -- Deriving recovery from elapsed time rather than a fixed per-pass constant is
 -- what lets the scheduler visit whenever it has budget: visited after 60 ticks
 -- an entry gets exactly twice the nudge of one visited after 30, so the
--- effective spoil rate is identical either way. Counting whole freeze_rates
--- boundaries crossed makes the slowed rate exact without carrying a remainder.
+-- effective spoil rate is identical either way. Counting whole rate boundaries
+-- crossed makes the slowed rate exact without carrying a remainder.
+local RATE_KEYS = { "fridge", "wagon", "inserter", "warehouse", "platform" }
+
+local RATE_KEY_BY_KIND = {
+    container = "fridge",
+    inserter = "inserter",
+    warehouse = "warehouse",
+    platform = "platform",
+}
+
+local function rate_for(entry)
+    return config.rates[entry.rate_key or RATE_KEY_BY_KIND[entry.kind]]
+end
+
+local function copy_rates(rates)
+    local copy = {}
+    for i = 1, #RATE_KEYS do
+        local key = RATE_KEYS[i]
+        copy[key] = rates[key]
+    end
+    return copy
+end
+
+local function rates_equal(a, b)
+    if not (a and b) then return false end
+    for i = 1, #RATE_KEYS do
+        local key = RATE_KEYS[i]
+        if a[key] ~= b[key] then return false end
+    end
+    return true
+end
+
 local function recovery_at_rate(from_tick, to_tick, rate)
     local elapsed = to_tick - from_tick
-    if elapsed <= 0 then return 0 end
+    if elapsed <= 0 or rate == 1 then return 0 end
+    if rate == 0 then return elapsed end
 
     local aged = floor(to_tick / rate) - floor(from_tick / rate)
     return elapsed - aged
 end
 
---- Preserve the rate that applied during each part of an elapsed interval.
--- Runtime setting changes are recorded as tick/rate boundaries in storage.
+--- Preserve the rates that applied to each category during an elapsed interval.
+-- Runtime setting changes are recorded as tick/rate-snapshot boundaries.
 function executor.reset_rate_history(tick)
-    storage.freeze_rate_history = {
-        { tick = tick, rate = config.freeze_rates },
+    storage.preservation_rate_history = {
+        { tick = tick, rates = copy_rates(config.rates) },
     }
+    storage.freeze_rate_history = nil
 end
 
-function executor.record_rate_change(tick, old_rate, new_rate)
-    local history = storage.freeze_rate_history
+function executor.record_rate_change(tick, old_rates, new_rates)
+    local history = storage.preservation_rate_history
     if not history or #history == 0 then
-        history = { { tick = 0, rate = old_rate } }
-        storage.freeze_rate_history = history
+        history = {
+            { tick = 0, rates = copy_rates(old_rates or config.rates) },
+        }
+        storage.preservation_rate_history = history
     end
 
     -- Discard transitions older than every entry's last visit. Keep the rate
-    -- that was active at the oldest outstanding visit as the new baseline.
+    -- snapshot that was active at the oldest outstanding visit as the baseline.
     local earliest = tick
     for _, entry in pairs(storage.queue or {}) do
         if entry.last and entry.last < earliest then
@@ -297,50 +332,52 @@ function executor.record_rate_change(tick, old_rate, new_rate)
             trimmed[#trimmed + 1] = history[i]
         end
         history = trimmed
-        storage.freeze_rate_history = history
+        storage.preservation_rate_history = history
     end
 
     local last = history[#history]
     if last.tick == tick then
-        last.rate = new_rate
+        last.rates = copy_rates(new_rates)
     else
-        history[#history + 1] = { tick = tick, rate = new_rate }
+        history[#history + 1] = {
+            tick = tick,
+            rates = copy_rates(new_rates),
+        }
     end
 end
 
 function executor.ensure_rate_history(tick)
-    local history = storage.freeze_rate_history
+    local history = storage.preservation_rate_history
     if not history or #history == 0 then
         executor.reset_rate_history(tick)
-    elseif history[#history].rate ~= config.freeze_rates then
-        executor.record_rate_change(tick, history[#history].rate, config.freeze_rates)
+    elseif not rates_equal(history[#history].rates, config.rates) then
+        executor.record_rate_change(tick, history[#history].rates, config.rates)
     end
 end
 
 --- Ticks of spoilage to undo, given how long since this entry's last visit.
 -- Rate changes split the interval so a new setting is never applied
--- retrospectively. Full-freeze entries ignore the ordinary slowdown setting.
+-- retrospectively. Each entry uses its own category's rate.
 local function recovery_for(entry, elapsed, tick)
-    if entry.full_freeze then return elapsed end
-
+    local key = entry.rate_key or RATE_KEY_BY_KIND[entry.kind]
     local from_tick = tick - elapsed
-    local history = storage.freeze_rate_history
+    local history = storage.preservation_rate_history
     if not history or #history == 0 then
-        return recovery_at_rate(from_tick, tick, config.freeze_rates)
+        return recovery_at_rate(from_tick, tick, config.rates[key])
     end
 
-    local rate = history[1].rate
+    local rate = history[1].rates[key]
     local cursor = from_tick
     local recover = 0
 
     for i = 2, #history do
         local change = history[i]
         if change.tick <= cursor then
-            rate = change.rate
+            rate = change.rates[key]
         elseif change.tick < tick then
             recover = recover + recovery_at_rate(cursor, change.tick, rate)
             cursor = change.tick
-            rate = change.rate
+            rate = change.rates[key]
         else
             break
         end
@@ -584,9 +621,9 @@ local function process(entry, tick)
     local elapsed = tick - entry.last
     if elapsed > 0 then entry.last = tick end
 
+    local rate = rate_for(entry)
     local recover = elapsed > 0 and recovery_for(entry, elapsed, tick) or 0
-    if recover <= 0 and not entry.full_freeze
-        and config.freeze_rates == 1
+    if recover <= 0 and rate == 1
         and not (slot_state and not entry.slot_state_ready) then
         entry.deadline = nil
         scheduler.schedule(entry, tick)
@@ -649,10 +686,11 @@ local function process_inserter(entry, tick)
         end
     end
 
+    local rate = rate_for(entry)
     local recover = elapsed > 0 and recovery_for(entry, elapsed, tick) or 0
     if recover > 0 and unchanged then
         entry.deadline = preserve_stack(held, recover, tick)
-    elseif spoils_at and config.freeze_rates > 1 then
+    elseif spoils_at and rate ~= 1 then
         -- A newly arrived or changed stack gets no recovery for the interval
         -- before it was observed, but its real deadline still drives the queue.
         entry.deadline = spoils_at

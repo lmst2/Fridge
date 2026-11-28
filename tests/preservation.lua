@@ -3,17 +3,23 @@
 -- These tests run inside Factorio through Factorio Test. Space Age is enabled
 -- by factorio-test.json so yumako provides a known spoilable item.
 --
--- The rate-history test changes the config snapshot directly. Script-written
+-- The rate-history tests change the config snapshot directly. Script-written
 -- runtime settings do not raise the player-only setting-changed event; this
--- exercises multiple rate boundaries inside one scheduler interval without
--- changing the saved setting or forcing an early inventory visit.
+-- exercises category-specific rate boundaries without changing saved settings
+-- or forcing an early inventory visit.
 
 local config = require("script.config")
 local executor = require("script.executor")
 local scheduler = require("script.scheduler")
 
 local SPOILABLE_ITEM = "yumako"
-local DEFAULT_RATE = 20
+local DEFAULT_RATES = {
+    fridge = 20,
+    wagon = 20,
+    inserter = 20,
+    warehouse = 0,
+    platform = 0,
+}
 local WAREHOUSE_POWER_THRESHOLD = 1200000
 local WAREHOUSE_POWER_CAPACITY = 3000000000
 
@@ -196,10 +202,23 @@ local function add_spoilable(inventory)
     return stack
 end
 
-local function set_rate(rate)
-    local previous = config.freeze_rates
-    config.freeze_rates = rate
-    executor.record_rate_change(game.tick, previous, rate)
+local function reset_rates()
+    config.rates = {
+        fridge = DEFAULT_RATES.fridge,
+        wagon = DEFAULT_RATES.wagon,
+        inserter = DEFAULT_RATES.inserter,
+        warehouse = DEFAULT_RATES.warehouse,
+        platform = DEFAULT_RATES.platform,
+    }
+end
+
+local function set_rate(key, rate)
+    local previous = {}
+    for name, value in pairs(config.rates) do
+        previous[name] = value
+    end
+    config.rates[key] = rate
+    executor.record_rate_change(game.tick, previous, config.rates)
 end
 
 local function destroy_fixture(fixture)
@@ -223,7 +242,7 @@ describe("preservation runtime", function()
         fixtures = {}
         platforms = {}
         next_position = 0
-        config.freeze_rates = DEFAULT_RATE
+        reset_rates()
         config.skip_unchanged = false
         executor.reset_rate_history(game.tick)
     end)
@@ -243,7 +262,7 @@ describe("preservation runtime", function()
             end
             storage.preservation_upgrade_test_unit = nil
         end
-        config.freeze_rates = DEFAULT_RATE
+        reset_rates()
         config.skip_unchanged = false
         executor.reset_rate_history(game.tick)
     end)
@@ -318,9 +337,9 @@ describe("preservation runtime", function()
         after_ticks(22, function()
             local baseline = stack.spoil_tick
 
-            set_rate(1)
+            set_rate("fridge", 1)
             after_ticks(5, function()
-                set_rate(DEFAULT_RATE)
+                set_rate("fridge", DEFAULT_RATES.fridge)
                 after_ticks(14, function()
                     local recovered = stack.spoil_tick - baseline
                     assert(recovered >= 10 and recovered <= 16,
@@ -331,8 +350,66 @@ describe("preservation runtime", function()
         end)
     end)
 
-    test("rate 1 disables ordinary slowdown but does not disable a full-freeze warehouse", function()
-        set_rate(1)
+    test("the legacy shared rate migrates to wagon and inserter settings only once", function()
+        local previous_fridge = settings.global["fridge-freeze-rate"].value
+        local previous_wagon = settings.global["fridge-wagon-freeze-rate"].value
+        local previous_inserter = settings.global["fridge-inserter-freeze-rate"].value
+        local previous_version = storage.preservation_rate_settings_version
+
+        settings.global["fridge-freeze-rate"] = { value = 7 }
+        settings.global["fridge-wagon-freeze-rate"] = { value = 20 }
+        settings.global["fridge-inserter-freeze-rate"] = { value = 20 }
+        storage.preservation_rate_settings_version = nil
+
+        assert(config.migrate_legacy_rates(),
+            "The legacy preservation settings were not migrated")
+        assert(settings.global["fridge-wagon-freeze-rate"].value == 7,
+            "The old shared rate was not copied to preservation wagons")
+        assert(settings.global["fridge-inserter-freeze-rate"].value == 7,
+            "The old shared rate was not copied to preservation inserters")
+
+        settings.global["fridge-wagon-freeze-rate"] = { value = 9 }
+        assert(not config.migrate_legacy_rates(),
+            "The legacy settings migration ran more than once")
+        assert(settings.global["fridge-wagon-freeze-rate"].value == 9,
+            "A later migration overwrote a player's wagon setting")
+
+        settings.global["fridge-freeze-rate"] = { value = previous_fridge }
+        settings.global["fridge-wagon-freeze-rate"] = { value = previous_wagon }
+        settings.global["fridge-inserter-freeze-rate"] = { value = previous_inserter }
+        storage.preservation_rate_settings_version = previous_version
+        config.refresh()
+    end)
+
+    test("new saves keep their independently configured wagon and inserter rates", function()
+        local previous_fridge = settings.global["fridge-freeze-rate"].value
+        local previous_wagon = settings.global["fridge-wagon-freeze-rate"].value
+        local previous_inserter = settings.global["fridge-inserter-freeze-rate"].value
+        local previous_version = storage.preservation_rate_settings_version
+
+        storage.preservation_rate_settings_version = nil
+        config.initialize_rate_settings()
+        settings.global["fridge-freeze-rate"] = { value = 7 }
+        settings.global["fridge-wagon-freeze-rate"] = { value = 13 }
+        settings.global["fridge-inserter-freeze-rate"] = { value = 17 }
+
+        assert(not config.migrate_legacy_rates(),
+            "A new save incorrectly ran the legacy shared-rate migration")
+        assert(settings.global["fridge-wagon-freeze-rate"].value == 13,
+            "A new save's wagon setting was overwritten")
+        assert(settings.global["fridge-inserter-freeze-rate"].value == 17,
+            "A new save's inserter setting was overwritten")
+
+        settings.global["fridge-freeze-rate"] = { value = previous_fridge }
+        settings.global["fridge-wagon-freeze-rate"] = { value = previous_wagon }
+        settings.global["fridge-inserter-freeze-rate"] = { value = previous_inserter }
+        storage.preservation_rate_settings_version = previous_version
+        config.refresh()
+    end)
+
+    test("rate 1 means normal spoilage while rate 0 fully preserves a powered warehouse", function()
+        set_rate("fridge", 1)
+        set_rate("warehouse", 0)
 
         local fridge = create_entity("refrigerater")
         local warehouse, proxy = create_warehouse()
@@ -353,7 +430,7 @@ describe("preservation runtime", function()
                 assert(fridge_stack.spoil_tick == fridge_baseline,
                     "An ordinary refrigerator preserved items at rate 1")
                 assert(warehouse_stack.spoil_tick > warehouse_baseline,
-                    "A powered full-freeze warehouse stopped preserving at rate 1")
+                    "A powered warehouse with rate 0 did not fully preserve its contents")
             end)
         end)
     end)
@@ -387,6 +464,89 @@ describe("preservation runtime", function()
                     end)
                 end)
             end)
+        end)
+    end)
+
+    test("each equipment category uses its own preservation rate", function()
+        set_rate("fridge", 1)
+        set_rate("wagon", 5)
+        set_rate("inserter", 0)
+        set_rate("warehouse", 0)
+        set_rate("platform", 1)
+
+        local fridge = create_entity("refrigerater")
+        local wagon = create_preservation_wagon()
+        local inserter = create_entity("preservation-fast-inserter")
+        local warehouse, proxy = create_warehouse()
+        proxy.energy = WAREHOUSE_POWER_CAPACITY
+
+        local platform, hub = create_platform()
+        extend_platform(platform, 4, 7)
+        create_platform_bay(
+            platform, "preservation-platform-warehouse", { x = 6, y = 0 }, "normal")
+        local inventory = hub.get_inventory(defines.inventory.hub_main)
+        local first_bonus_slot = hub.prototype.get_inventory_size(
+            defines.inventory.hub_main, hub.quality.name) + 1
+
+        local fridge_entry = scheduler.entry_for(fridge.unit_number)
+        local wagon_entry = scheduler.entry_for(wagon.unit_number)
+        local inserter_entry = scheduler.entry_for(inserter.unit_number)
+        local warehouse_entry = scheduler.entry_for(warehouse.unit_number)
+        local platform_entry = scheduler.entry_for(scheduler.platform_key(platform.surface.name))
+        assert(fridge_entry and fridge_entry.rate_key == "fridge",
+            "Refrigerators were not assigned their independent rate")
+        assert(wagon_entry and wagon_entry.rate_key == "wagon",
+            "Preservation wagons were not assigned their independent rate")
+        assert(inserter_entry and inserter_entry.rate_key == "inserter",
+            "Preservation inserters were not assigned their independent rate")
+        assert(warehouse_entry and warehouse_entry.rate_key == "warehouse",
+            "Freezing warehouses were not assigned their independent rate")
+        assert(platform_entry and platform_entry.rate_key == "platform",
+            "Space Age storage was not assigned its independent rate")
+
+        local fridge_stack = add_spoilable(fridge.get_inventory(defines.inventory.chest))
+        local wagon_stack = add_spoilable(
+            wagon.get_inventory(defines.inventory.cargo_wagon))
+        local held_stack = inserter.held_stack
+        assert(held_stack.set_stack { name = SPOILABLE_ITEM, count = 1 },
+            "Could not put the test item into the inserter hand")
+        held_stack.spoil_tick = game.tick + 10000
+        local warehouse_stack = add_spoilable(
+            warehouse.get_inventory(defines.inventory.chest))
+        local platform_stack = add_spoilable_at(inventory, first_bonus_slot)
+
+        local entries = {
+            fridge_entry, wagon_entry, inserter_entry, warehouse_entry, platform_entry,
+        }
+        for _, entry in ipairs(entries) do
+            executor.process_entry(entry, game.tick)
+            -- Keep the scheduler from visiting these entries before the
+            -- controlled second pass below.
+            scheduler.schedule_at(entry, game.tick, 1000)
+        end
+
+        local fridge_baseline = fridge_stack.spoil_tick
+        local wagon_baseline = wagon_stack.spoil_tick
+        local inserter_baseline = held_stack.spoil_tick
+        local warehouse_baseline = warehouse_stack.spoil_tick
+        local platform_baseline = platform_stack.spoil_tick
+
+        after_ticks(22, function()
+            for _, entry in ipairs(entries) do
+                executor.process_entry(entry, game.tick)
+            end
+
+            assert(fridge_stack.spoil_tick == fridge_baseline,
+                "The refrigerator did not use its rate-1 setting")
+            assert(wagon_stack.spoil_tick > wagon_baseline
+                and wagon_stack.spoil_tick < wagon_baseline + 22,
+                "The wagon did not use its independent rate-5 setting")
+            assert(held_stack.spoil_tick > inserter_baseline,
+                "The inserter did not use its rate-0 full-preservation setting")
+            assert(warehouse_stack.spoil_tick > warehouse_baseline,
+                "The powered warehouse did not use its rate-0 full-preservation setting")
+            assert(platform_stack.spoil_tick == platform_baseline,
+                "Space Age storage did not use its independent rate-1 setting")
         end)
     end)
 
@@ -696,8 +856,8 @@ describe("preservation runtime", function()
     test("a preservation wagon is tracked through train creation and preserves its cargo", function()
         local wagon = create_preservation_wagon()
         local entry = scheduler.entry_for(wagon.unit_number)
-        assert(entry and entry.kind == "container",
-            "The train-created event did not register the preservation wagon")
+        assert(entry and entry.kind == "container" and entry.rate_key == "wagon",
+            "The train-created event did not register the preservation wagon with its own rate")
 
         local stack = add_spoilable(
             wagon.get_inventory(defines.inventory.cargo_wagon))
@@ -718,8 +878,8 @@ describe("preservation runtime", function()
         create_platform_bay(
             platform, "preservation-platform-warehouse", { x = 6, y = 0 }, "normal")
         local entry = scheduler.entry_for(scheduler.platform_key(platform.surface.name))
-        assert(entry and entry.work == 20,
-            "The first freezing bay did not establish the platform workload")
+        assert(entry and entry.work == 20 and entry.rate_key == "platform",
+            "The first freezing bay did not establish its platform workload and rate")
 
         local first_signature = entry.bay_signature
 
@@ -785,7 +945,7 @@ describe("preservation runtime", function()
             assert(unit_number, "The simulated upgrade lost its test entity identifier")
 
             local entry = scheduler.entry_for(unit_number)
-            assert(storage.preservation_state_version == 2,
+            assert(storage.preservation_state_version == 3,
                 "The old preservation state version was not migrated")
             assert(entry and entry.slot_state_ready == false,
                 "The old preservation state retained a stale slot baseline")

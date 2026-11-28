@@ -10,7 +10,7 @@ Refrigeration and preservation logistics for spoilable items in Factorio. The mo
 
 - **Refrigerators** — slow spoilage in ordinary storage. The default preservation rate is 20 times slower than normal.
 - **Logistic refrigerators** — passive-provider, requester, and buffer variants.
-- **Freezing warehouse** — large, powered storage that stops spoilage completely while it is operating.
+- **Freezing warehouse** — large, powered storage with its own configurable preservation rate. It preserves items only while its power system is operating.
 - **Preservation wagon** — a cargo wagon that slows spoilage during rail transport.
 - **Preservation inserters** — fast, long-handed, bulk, and stack variants that slow spoilage while holding items.
 - **Space Age cargo handling** — freezing cargo bays and, where supported, freezing unloading bays receive a deterministic share of the platform hub's expanded inventory. Only ranges allocated to this mod's freezing bays are preserved.
@@ -18,9 +18,17 @@ Refrigeration and preservation logistics for spoilable items in Factorio. The mo
 
 ## Preservation behaviour
 
-- The **Freezing Rate** setting is shared by refrigerators, logistic refrigerators, preservation wagons, and preservation inserters. Its default is 20; a value of 1 means normal spoilage.
-- A **Freezing Warehouse** stops spoilage while it has power. If it loses power, its contents spoil normally.
-- Space Age freezing bays preserve only their allocated quality-adjusted ranges. Connected ordinary cargo bays advance the allocation, so freezing bays separated by ordinary bays retain distinct, non-consecutive ranges. The hub's native inventory and ranges allocated to ordinary bays are not preserved.
+Each equipment category has an independent preservation-rate setting:
+
+- **Refrigerators and logistic refrigerators:** default 20.
+- **Preservation wagons:** default 20.
+- **Preservation inserters:** default 20.
+- **Freezing warehouses:** default 0, but preservation only operates while the warehouse has power.
+- **Space Age storage:** default 0, applied only to bonus slots allocated to this mod's freezing bays.
+
+The scale is consistent across all five settings: **0** stops spoilage completely, **1** gives normal spoilage, and **2–100** slows spoilage by that factor. A setting change affects only its own equipment category. Existing saves migrate the previous shared refrigerator rate to the new wagon and inserter settings.
+
+Space Age freezing bays preserve only their allocated quality-adjusted ranges. Connected ordinary cargo bays advance the allocation, so freezing bays separated by ordinary bays retain distinct, non-consecutive ranges. The hub's native inventory and ranges allocated to ordinary bays are not preserved.
 
 ## Known limitations
 
@@ -35,7 +43,11 @@ Settings are available in Factorio's Mod settings. Capacity settings may be hidd
 | Small Fridge Capacity | 24 slots | Capacity of the refrigerator and its logistic variants. |
 | Large Fridge Capacity | 200 slots | Capacity of the freezing warehouse. |
 | Space Freezing Warehouse Bonus Capacity | 20 slots | Additional platform-hub slots supplied by a freezing cargo bay. |
-| Freezing Rate | 20 | Spoilage slowdown for refrigerators, logistic refrigerators, preservation wagons, and inserters. Range: 1–100. |
+| Refrigerator Preservation Rate | 20 | Spoilage slowdown for refrigerators and logistic refrigerators. 0 stops spoilage; 1 is normal; 2–100 slow spoilage by that factor. |
+| Preservation Wagon Rate | 20 | Spoilage slowdown inside preservation wagons. Same 0–100 scale. |
+| Preservation Inserter Rate | 20 | Spoilage slowdown for items held by preservation inserters. Same 0–100 scale. |
+| Freezing Warehouse Rate | 0 | Spoilage rate inside powered freezing warehouses. Unpowered warehouses do not preserve items. |
+| Space Age Storage Rate | 0 | Spoilage rate in bonus slots allocated to this mod's freezing bays. |
 | Power Consumption | 10 MW | Freezing warehouse power consumption. |
 | Power Capacity | 3000 MJ | Freezing warehouse stored energy. |
 | Preservation Budget per Tick | 200 slots | Target amount of inventory-slot work per tick. Lower values reduce the mod's steady processing cost; higher values refresh contents more often. |

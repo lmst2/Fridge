@@ -20,7 +20,7 @@ local executor = require("script.executor")
 
 local floor = math.floor
 
-local PRESERVATION_STATE_VERSION = 2
+local PRESERVATION_STATE_VERSION = 3
 
 ---- Tracked entities ----
 
@@ -30,7 +30,7 @@ local PRESERVATION_STATE_VERSION = 2
 --
 --   kind         how the entry is processed
 --   inventory    which inventory to walk
---   full_freeze  stop spoilage entirely, rather than slow it by freeze_rates
+--   rate_key     which independent preservation-rate setting controls it
 local TRACKED = {}
 
 local function describe(names, spec)
@@ -43,20 +43,22 @@ describe({ "refrigerater",
            "logistic-refrigerater-passive-provider",
            "logistic-refrigerater-requester",
            "logistic-refrigerater-buffer" },
-         { kind = "container", inventory = defines.inventory.chest })
+         { kind = "container", rate_key = "fridge",
+           inventory = defines.inventory.chest })
 
 describe({ "preservation-wagon" },
-         { kind = "container", inventory = defines.inventory.cargo_wagon })
+         { kind = "container", rate_key = "wagon",
+           inventory = defines.inventory.cargo_wagon })
 
 describe({ "preservation-fast-inserter",
            "preservation-long-inserter",
            "preservation-bulk-inserter",
            "preservation-stack-inserter" },
-         { kind = "inserter" })
+         { kind = "inserter", rate_key = "inserter" })
 
 describe({ "preservation-warehouse" },
-         { kind = "warehouse", inventory = defines.inventory.chest,
-           full_freeze = true })
+         { kind = "warehouse", rate_key = "warehouse",
+           inventory = defines.inventory.chest })
 
 -- Freezing cargo bays and unloading bays do not hold items themselves; they
 -- grant capacity to the platform hub, which is what actually gets preserved.
@@ -107,6 +109,7 @@ local function refresh_platform(hub, tick, excluded_bay)
     if entry then
         local layout_changed = entry.bay_signature ~= signature
         entry.entity = hub
+        entry.rate_key = "platform"
         entry.bays = preservation_bays
         entry.connected_bays = connected_bays
         entry.bay_signature = signature
@@ -127,11 +130,11 @@ local function refresh_platform(hub, tick, excluded_bay)
         scheduler.queue_add {
             key = key,
             kind = "platform",
+            rate_key = "platform",
             entity = hub,
             surface = surface_name,
             bays = preservation_bays,
             connected_bays = connected_bays,
-            full_freeze = true,
             slot_state = {},
             slot_state_ready = false,
             bay_signature = signature,
@@ -173,8 +176,8 @@ local function track(entity)
         local entry = {
             key = entity.unit_number,
             kind = spec.kind,
+            rate_key = spec.rate_key,
             entity = entity,
-            full_freeze = spec.full_freeze or false,
             stack_state_ready = spec.kind == "inserter",
         }
         scheduler.queue_add(entry)
@@ -202,11 +205,11 @@ local function track(entity)
         local entry = {
             key = scheduler.chunk_key(entity.unit_number, chunk),
             kind = spec.kind,
+            rate_key = spec.rate_key,
             entity = entity,
             uid = entity.unit_number,
             proxy = proxy,
             inventory = spec.inventory,
-            full_freeze = spec.full_freeze or false,
             from = from,
             to = to < slots and to or slots,
         }
@@ -352,8 +355,16 @@ end
 
 --- @function OnTick
 local function OnTick(event)
+    -- The state-version check below also covers development updates where
+    -- Factorio does not raise on_configuration_changed for a same-version edit.
+    -- Run the setting migration here as well, so an old save never silently
+    -- keeps the new wagon and inserter settings at their defaults.
+    if config.migrate_legacy_rates() then
+        config.refresh()
+    end
+
     scheduler.init_state()
-    local history = storage.freeze_rate_history
+    local history = storage.preservation_rate_history
     if storage.preservation_state_version ~= PRESERVATION_STATE_VERSION
         or not history or #history == 0 then
         storage.preservation_state_version = PRESERVATION_STATE_VERSION
@@ -408,12 +419,20 @@ end
 
 --- @function OnSettingsChanged
 local function OnSettingsChanged(event)
-    local previous_rate = config.freeze_rates
+    local previous_rates = config.rates
     config.refresh()
 
-    if previous_rate ~= config.freeze_rates then
+    local rates_changed = false
+    for key, rate in pairs(config.rates) do
+        if previous_rates[key] ~= rate then
+            rates_changed = true
+            break
+        end
+    end
+
+    if rates_changed then
         local tick = event and event.tick or game.tick
-        executor.record_rate_change(tick, previous_rate, config.freeze_rates)
+        executor.record_rate_change(tick, previous_rates, config.rates)
         for _, entry in pairs(storage.queue) do
             entry.count = nil
             scheduler.expedite(entry, tick)
@@ -543,7 +562,7 @@ end
 -- The first version with slot snapshots and rate history cannot reconstruct
 -- those values for existing entries, so it starts their timing baseline now.
 local function migrate_storage()
-    local history = storage.freeze_rate_history
+    local history = storage.preservation_rate_history
     local history_missing = not history or #history == 0
 
     if storage.preservation_state_version == PRESERVATION_STATE_VERSION then
@@ -610,6 +629,7 @@ end
 script.on_load(init_events)
 
 script.on_init(function()
+    config.initialize_rate_settings()
     scheduler.init_state()
     init_events()
     local reset_timing = migrate_storage()
@@ -617,6 +637,7 @@ script.on_init(function()
 end)
 
 script.on_configuration_changed(function()
+    config.migrate_legacy_rates()
     config.refresh()
     scheduler.init_state()
     init_events()

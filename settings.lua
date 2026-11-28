@@ -36,11 +36,48 @@ data:extend({
     {
         type = "int-setting",
         name = "fridge-freeze-rate",
-        setting_type = "runtime-global", 
+        setting_type = "runtime-global",
         default_value = 20,
-        minimum_value = 1, 
+        minimum_value = 0,
         maximum_value = 100,
-        order = "c"
+        order = "c[rate]-a"
+    },
+    {
+        type = "int-setting",
+        name = "fridge-wagon-freeze-rate",
+        setting_type = "runtime-global",
+        default_value = 20,
+        minimum_value = 0,
+        maximum_value = 100,
+        order = "c[rate]-b"
+    },
+    {
+        type = "int-setting",
+        name = "fridge-inserter-freeze-rate",
+        setting_type = "runtime-global",
+        default_value = 20,
+        minimum_value = 0,
+        maximum_value = 100,
+        order = "c[rate]-c"
+    },
+    {
+        type = "int-setting",
+        name = "fridge-warehouse-freeze-rate",
+        setting_type = "runtime-global",
+        default_value = 0,
+        minimum_value = 0,
+        maximum_value = 100,
+        order = "c[rate]-d"
+    },
+    {
+        type = "int-setting",
+        name = "fridge-platform-freeze-rate",
+        setting_type = "runtime-global",
+        default_value = 0,
+        minimum_value = 0,
+        maximum_value = 100,
+        order = "c[rate]-e",
+        hidden = not mods["space-age"]
     },
     {
         -- Skip re-walking a freezer whose item count has not changed since the
