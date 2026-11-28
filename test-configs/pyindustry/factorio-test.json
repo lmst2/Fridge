@@ -1,0 +1,7 @@
+{
+  "modPath": "../..",
+  "dataDirectory": "../../factorio-test-pyindustry-data-dir",
+  "mods": ["pyindustry"],
+  "gameSpeed": 1,
+  "outputTimeout": 120
+}

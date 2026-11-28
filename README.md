@@ -49,7 +49,8 @@ Large Factory Optimisation is off by default. Enabling it can reduce processing 
 
 - **Factorio 2.1:** this repository's current supported game version.
 - **Space Age:** optional. Adds the freezing cargo bay and, when the required prototype is available, the freezing unloading bay.
-- **Pyanodons and PyHardMode:** capacity inheritance is enabled only when both PyAlienLife and PyPostProcessing are installed. In that configuration, refrigerator capacities follow the corresponding vanilla chest prototypes after other mods (including PyHardMode) have modified them. If PyIndustry is also installed, the freezing warehouse inherits the Py warehouse capacity. PyIndustry by itself does not currently activate this compatibility block.
+- **PyIndustry:** supported without PyAlienLife. When PyIndustry is installed, the freezing warehouse inherits the capacity of `py-warehouse-basic`.
+- **PyAlienLife and PyPostProcessing:** when both are installed, refrigerator and logistic refrigerator capacities follow the corresponding vanilla chest prototypes after other mods (including PyHardMode) have modified them. The preservation wagon follows the vanilla cargo wagon capacity. PyIndustry warehouse capacity inheritance applies independently when PyIndustry is also installed.
 - **Factorio-Tiberium:** optional. When its fuel-cell prototype is available, the refrigerator recipe uses the Tiberium fuel cell instead of the uranium fuel cell.
 
 The mod includes migrations for saves coming from Cold Chain Rework and for the preservation-inserter rename. Back up saves before changing between related mods or making a major mod change.
@@ -82,9 +83,9 @@ The junction points directly at the repository, so local testing reads the worki
 
 ### Automated regression tests
 
-The repository uses [Factorio Test](https://github.com/GlassBricks/FactorioTest) to run integration tests inside the actual Factorio engine. CI runs the suite both with Space Age and with the base game alone. The Space Age suite covers refrigerator and wagon preservation, stack insertion/replacement/removal, player fast-transfer events, count-probe detection of unannounced insertions, preservation-rate history, warehouse power transitions, existing-save timing migration, scheduler workload bounds, and platform cargo-bay allocation and layout changes. A diagnostic profiler run exercises 50 refrigerators and 10 powered warehouses; its timing is saved as `script-output/preservation-benchmark.txt` in the workflow artifact, not used as a hardware-dependent pass/fail threshold.
+The repository uses [Factorio Test](https://github.com/GlassBricks/FactorioTest) to run integration tests inside the actual Factorio engine. CI runs the suite with Space Age, with the base game alone, and with standalone PyIndustry (without PyAlienLife). The Space Age suite covers refrigerator and wagon preservation, stack insertion/replacement/removal, player fast-transfer events, count-probe detection of unannounced insertions, preservation-rate history, warehouse power transitions, existing-save timing migration, scheduler workload bounds, and platform cargo-bay allocation and layout changes. A diagnostic profiler run exercises 50 refrigerators and 10 powered warehouses; its timing is saved as `script-output/preservation-benchmark.txt` in the workflow artifact, not used as a hardware-dependent pass/fail threshold.
 
-The checked-in **factorio-test.json** configures the Space Age suite. **factorio-test-no-space-age.json** runs a separate base-game-only compatibility check. The Factorio Test mod version is pinned in both lock files; GitHub Actions uses the Factorio Test CLI 3.7.0 and Factorio headless 2.1.25.
+The checked-in **factorio-test.json** configures the Space Age suite. **factorio-test-no-space-age.json** runs a base-game-only compatibility check. The standalone PyIndustry configuration is in **test-configs/pyindustry/factorio-test.json**, with its own **factorio-test.lock.json** to pin PyIndustry and its required dependencies separately. GitHub Actions uses the Factorio Test CLI 3.7.0 and Factorio headless 2.1.25.
 
 To run the suite locally, install Node.js 18 or later and the CLI:
 

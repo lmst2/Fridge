@@ -22,7 +22,7 @@
 
 ## Pyanodons compatibility
 
-- [ ] **Review standalone PyIndustry compatibility.** The capacity-inheritance block currently returns unless both `pyalienlife` and `pypostprocessing` are installed. Decide whether standalone PyIndustry is a supported configuration and adjust the compatibility condition if it is.
+- [x] **Support standalone PyIndustry.** PyIndustry can be installed without PyAlienLife. Its warehouse capacity is now inherited independently of the full PyAlienLife/PyPostProcessing chest-capacity compatibility block. A dedicated CI configuration verifies the freezing warehouse matches `py-warehouse-basic` while PyAlienLife is absent.
 - [ ] **Review gameplay balance.** Review capacities, recipes, technology progression, and preservation behaviour in the context of Pyanodons. The existing prototype-capacity inheritance approach is considered sound; this review is about gameplay balance, not rewriting that compatibility mechanism.
 
 ## Repository maintenance
@@ -32,4 +32,4 @@
 - [x] **Remove the obsolete Factorio 2.0 cargo-bay fallback.** The mod declares Factorio 2.1; cargo-bay capacity now comes from the Factorio 2.1 `get_inventory_size_bonus` API with no 2.0 approximation.
 - [ ] **Reconcile localisation files.** Non-English locales still use the old `Fridge` mod name. All non-English locales except Chinese are missing the four newer performance-setting keys; all locales except German and Chinese are missing the freezing unloading-bay strings. Update the keys and provide proper translations.
 - [x] **Remove obsolete release-workflow exclusions from `.gitignore`.** Removed the old release scratch-file exclusions; the current Mod Portal workflow uses only repository files and GitHub Actions secrets.
-- [x] **Delete obsolete historical branch refs.** Completed. The obsolete branches were deleted; the old fork history remains preserved at `archive/pyccl-legacy-2025-03`. No changes needed to be merged into `main`.
+- [ ] **Delete merged feature branch refs.** `fix/space-age-bay-slot-ranges` and `test/preservation-regression-coverage` are still present after their pull requests were merged. Preserve `archive/pyccl-legacy-2025-03`.

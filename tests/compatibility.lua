@@ -10,6 +10,24 @@ test("the refrigeration mod loads in the selected game configuration", function(
     assert(config.SLOT_BUDGET and config.SLOT_BUDGET > 0,
         "The scheduler slot budget was not loaded")
 
+    if script.active_mods["pyindustry"] then
+        assert(not script.active_mods["pyalienlife"],
+            "The standalone PyIndustry test unexpectedly loaded PyAlienLife")
+        assert(script.active_mods["pypostprocessing"],
+            "PyIndustry did not load its required PyPostProcessing dependency")
+
+        local py_warehouse = prototypes.entity["py-warehouse-basic"]
+        local preservation_warehouse = prototypes.entity["preservation-warehouse"]
+        assert(py_warehouse and preservation_warehouse,
+            "The PyIndustry or preservation warehouse prototype is missing")
+
+        local py_capacity = py_warehouse.get_inventory_size(defines.inventory.chest)
+        local preservation_capacity = preservation_warehouse.get_inventory_size(
+            defines.inventory.chest)
+        assert(py_capacity and preservation_capacity == py_capacity,
+            "The freezing warehouse did not inherit the standalone PyIndustry warehouse capacity")
+    end
+
     if script.active_mods["space-age"] then
         assert(prototypes.item["yumako"]
             and prototypes.item["yumako"].get_spoil_ticks() > 0,

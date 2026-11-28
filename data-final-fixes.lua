@@ -9,10 +9,6 @@
 --
 -- Without Pyanodons, Fridge keeps its original settings.
 
-if not (mods["pyalienlife"] and mods["pypostprocessing"]) then
-    return
-end
-
 -- Copy a storage capacity from one entity to another.
 local function inherit_capacity(target_type, target_name,
                                 source_type, source_name,
@@ -37,6 +33,19 @@ local function inherit_capacity(target_type, target_name,
     target[field] = source[field]
 end
 
+-- PyIndustry can be installed without PyAlienLife. Its warehouse capacity
+-- is independent of the full Pyanodons chest-capacity compatibility below.
+if mods["pyindustry"] then
+    inherit_capacity(
+        "container", "preservation-warehouse",
+        "container", "py-warehouse-basic"
+    )
+end
+
+if not (mods["pyalienlife"] and mods["pypostprocessing"]) then
+    return
+end
+
 -- Basic refrigerator: match the steel chest.
 inherit_capacity(
     "container", "refrigerater",
@@ -58,15 +67,6 @@ inherit_capacity(
     "logistic-container", "logistic-refrigerater-buffer",
     "logistic-container", "buffer-chest"
 )
-
--- Freezing warehouse: match the Pyanodons warehouse.
--- Only present when PyIndustry is installed.
-if mods["pyindustry"] then
-    inherit_capacity(
-        "container", "preservation-warehouse",
-        "container", "py-warehouse-basic"
-    )
-end
 
 -- Preservation wagon: match the normal cargo wagon.
 inherit_capacity(
