@@ -1,13 +1,16 @@
 
--- Py storage capacity compatibility.
+-- Pyanodons capacity compatibility.
 --
--- Read the storage capacities from the existing prototypes,
--- rather than maintaining separate values for Pyanodons.
+-- Copy final prototype capacities instead of maintaining separate values.
+-- PyIndustry is supported independently of PyAlienLife: its warehouse
+-- capacity is inherited whenever PyIndustry is installed.
 --
--- PyHardMode modifies the original chest and warehouse
--- prototypes. We inherit their final capacities here.
+-- The refrigerator, logistic refrigerator, and preservation-wagon capacity
+-- adjustments below apply when both PyAlienLife and PyPostProcessing are
+-- installed. In that configuration, other mods such as PyHardMode may have
+-- already modified the vanilla chest prototypes.
 --
--- Without Pyanodons, Fridge keeps its original settings.
+-- Without the relevant Pyanodons mods, the mod keeps its own capacities.
 
 -- Copy a storage capacity from one entity to another.
 local function inherit_capacity(target_type, target_name,
