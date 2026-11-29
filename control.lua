@@ -20,10 +20,11 @@ local executor = require("script.executor")
 local thermal = require("script.thermal")
 local unlocks = require("script.thermal-unlocks")
 local cold = require("script.cold")
+local legacy = require("script.legacy")
 
 local floor = math.floor
 
-local PRESERVATION_STATE_VERSION = 3
+local PRESERVATION_STATE_VERSION = 4
 
 ---- Tracked entities ----
 
@@ -529,11 +530,28 @@ local function init_entities(reset_timing)
     if #names == 0 then return end
 
     for _, surface in pairs(game.surfaces) do
-        -- Proxies are recreated with their warehouses, so clear the old ones.
+        local entities = surface.find_entities_filtered { name = names }
+        -- Pre-queue saves (or a missing queue entry) can still have a charged
+        -- native proxy. Recover that charge before clearing the old proxies.
+        for _, entity in pairs(entities) do
+            local spec = TRACKED[entity.name]
+            if spec.kind == "warehouse" then
+                local known = memory[entity.unit_number]
+                if not known or known.warehouse_energy == nil then
+                    local proxy = surface.find_entity(
+                        spec.cold and config.COLD_PROXY_NAME or config.PROXY_NAME, entity.position)
+                    if proxy and proxy.force == entity.force then
+                        known = known or {}
+                        known.warehouse_energy = proxy.energy
+                        memory[entity.unit_number] = known
+                    end
+                end
+            end
+        end
         for _, proxy in pairs(surface.find_entities_filtered { name = {config.PROXY_NAME, config.COLD_PROXY_NAME} }) do
             proxy.destroy()
         end
-        for _, entity in pairs(surface.find_entities_filtered { name = names }) do
+        for _, entity in pairs(entities) do
             track(entity)
         end
     end
@@ -723,6 +741,7 @@ script.on_load(init_events)
 
 script.on_init(function()
     config.initialize_rate_settings()
+    legacy.migrate()
     migrate_py_inserter_research()
     scheduler.init_state()
     init_events()
@@ -731,7 +750,8 @@ script.on_init(function()
     unlocks.sync_all()
 end)
 
-script.on_configuration_changed(function()
+script.on_configuration_changed(function(event)
+    legacy.migrate(event)
     config.migrate_legacy_rates()
     migrate_py_inserter_research()
     config.refresh()

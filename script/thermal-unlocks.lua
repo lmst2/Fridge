@@ -2,11 +2,13 @@
 -- when a force's research/recipe state may have changed. There is no tick
 -- handler and no per-force cache that could become stale across saves.
 local thermal = require("script.thermal")
+local legacy = require("script.legacy")
 
 local unlocks = {}
 
 function unlocks.sync(force)
     if not (force and force.valid) then return end
+    legacy.sync(force)
     local technologies, recipes = force.technologies, force.recipes
 
     -- Require the whole thermal chain, including the cooling-unit unlocks.
@@ -56,11 +58,16 @@ function unlocks.register_events()
     }, function(event) unlocks.sync(event.research.force) end)
     script.on_event({
         defines.events.on_force_created,
-        defines.events.on_force_reset,
         defines.events.on_technology_effects_reset,
     }, function(event) unlocks.sync(event.force) end)
-    script.on_event(defines.events.on_forces_merged,
-        function(event) unlocks.sync(event.destination) end)
+    script.on_event(defines.events.on_force_reset, function(event)
+        legacy.forget(event.force.index)
+        unlocks.sync(event.force)
+    end)
+    script.on_event(defines.events.on_forces_merged, function(event)
+        legacy.forget(event.source_index)
+        unlocks.sync(event.destination)
+    end)
     script.on_event(defines.events.on_game_created_from_scenario, unlocks.sync_all)
 end
 
