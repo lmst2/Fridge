@@ -53,11 +53,29 @@ local tints = {
     {r = 0.65, g = 0.4, b = 1}, {r = 0.35, g = 0.95, b = 0.95},
 }
 
+-- Compound the tier tint with any tint inherited from a layered icon.
+-- Factorio accepts both named and positional colours, in 0-1 or 0-255.
+local function tinted_color(original, tint)
+    if not original then return table.deepcopy(tint) end
+    local r = original.r or original[1] or 0
+    local g = original.g or original[2] or 0
+    local b = original.b or original[3] or 0
+    local a = original.a or original[4]
+    local scale = math.max(r, g, b, a or 0) > 1 and 255 or 1
+    return {
+        r = r / scale * tint.r,
+        g = g / scale * tint.g,
+        b = b / scale * tint.b,
+        a = a and a / scale or 1,
+    }
+end
+
 local function icons(source, tier)
     local result = source.icons and table.deepcopy(source.icons)
         or {{icon = source.icon, icon_size = source.icon_size or 64}}
     for _, layer in ipairs(result) do
         layer.icon_size = layer.icon_size or source.icon_size or 64
+        layer.tint = tinted_color(layer.tint, tints[tier])
     end
     result[#result + 1] = {
         icon = "__pyColdChainLogistics__/graphics/icon/thermal-mk" .. tier .. ".png",
@@ -120,6 +138,7 @@ local function research_unit(tier, required)
     return {count = thermal.tiers[tier].count, ingredients = packs, time = tier == 4 and 60 or 30}
 end
 
+local cooling_unit_icon = {icon = "__pyColdChainLogistics__/graphics/icon/cooling-unit.png", icon_size = 64}
 local fridge_icon = data.raw.item["refrigerater"]
 for tier, spec in ipairs(thermal.tiers) do
     local required = {}
@@ -141,7 +160,7 @@ for tier, spec in ipairs(thermal.tiers) do
         end
         data:extend({
             {
-                type = "item", name = name, icons = icons(fridge_icon, tier),
+                type = "item", name = name, icons = icons(cooling_unit_icon, tier),
                 subgroup = "intermediate-product", order = "z[cold-chain]-" .. tier,
                 stack_size = 100, hidden_in_factoriopedia = false,
                 localised_name = localised_name, localised_description = description,
@@ -219,6 +238,9 @@ for _, equipment in ipairs(thermal.equipment) do
                     tint_graphics(new_entity[field], tints[tier])
                 end
             end
+            if item.dark_background_icons and #item.dark_background_icons > 0 then
+                new_item.dark_background_icons = icons({icons = item.dark_background_icons, icon_size = item.icon_size}, tier)
+            end
             new_item.place_result = name
             local previous = tier == 1 and ordinary or thermal.variant_name(equipment, tier - 1)
             local inputs = {ingredient(previous, 1)}
@@ -260,6 +282,9 @@ if not data.raw.container["freezing-py-warehouse-basic"] then
     entity.placeable_by = {item = name, count = 1}
     entity.next_upgrade, entity.fast_replaceable_group = nil, nil
     tint_graphics(entity.picture, tints[4])
+    if source_item.dark_background_icons and #source_item.dark_background_icons > 0 then
+        item.dark_background_icons = icons({icons = source_item.dark_background_icons, icon_size = source_item.icon_size}, 4)
+    end
     item.place_result = name
     local r = recipe(name, {
         ingredient("refrigerated-steel-chest-mk3", 4),

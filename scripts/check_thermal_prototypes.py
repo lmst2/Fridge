@@ -36,6 +36,37 @@ MECHANICAL_FIELDS = (
 )
 
 
+TIER_TINTS = (
+    (0.7, 0.9, 1), (0.35, 0.7, 1),
+    (0.65, 0.4, 1), (0.35, 0.95, 0.95),
+)
+
+
+def colour(tint=None):
+    if tint is None:
+        return (1, 1, 1, 1)
+    if isinstance(tint, dict):
+        channels = [tint.get(c, 0) for c in "rgb"]
+        alpha = tint.get("a")
+    else:
+        channels = tint[:3]
+        alpha = tint[3] if len(tint) > 3 else None
+    scale = 255 if max(*channels, alpha or 0) > 1 else 1
+    return (*[c / scale for c in channels], 1 if alpha is None else alpha / scale)
+
+
+def check_icons(source, layers, tier):
+    original = source.get("icons") or [{"icon": source["icon"]}]
+    assert len(layers) == len(original) + 1, layers
+    assert layers[-1]["icon"].endswith(f"thermal-mk{tier}.png"), layers
+    assert colour(layers[-1].get("tint")) == (1, 1, 1, 1), layers[-1]
+    for before, after in zip(original, layers[:-1]):
+        assert before["icon"] == after["icon"], (before, after)
+        expected = tuple(a * b for a, b in zip(colour(before.get("tint")), (*TIER_TINTS[tier - 1], 1)))
+        actual = colour(after.get("tint"))
+        assert all(abs(a - b) < 1e-5 for a, b in zip(actual, expected)), (after, expected)
+
+
 def quantities(entries):
     return {e["name"]: e["amount"] for e in entries}
 
@@ -69,7 +100,11 @@ def check(data, full_py, industry, space_age):
         assert entity["minable"]["result"] == variant, variant
         assert items[variant]["place_result"] == variant, variant
         assert items[variant]["stack_size"] == items[ordinary]["stack_size"], variant
-        assert items[variant]["icons"][-1]["icon"].endswith(f"thermal-mk{tier}.png")
+        check_icons(items[ordinary], items[variant]["icons"], tier)
+        check_icons(items[ordinary], entity["icons"], tier)
+        if items[ordinary].get("dark_background_icons"):
+            check_icons({"icons": items[ordinary]["dark_background_icons"]},
+                        items[variant]["dark_background_icons"], tier)
         assert entity["localised_name"] == items[variant]["localised_name"]
         assert entity["localised_description"] == items[variant]["localised_description"]
         recipe = recipes[variant]
@@ -178,6 +213,7 @@ def check(data, full_py, industry, space_age):
         t = tech[tech_name]
         assert not t.get("hidden", False), tech_name
         assert t.get("enabled", True), tech_name
+        check_icons(items["refrigerater"], t["icons"], tier)
         prior = ancestors(tech_name)
         assert not prior.intersection(retired), tech_name
         assert tech_name not in prior and (previous is None or previous in prior), tech_name
@@ -185,6 +221,8 @@ def check(data, full_py, industry, space_age):
         assert all(science(p) <= packs for p in prior), tech_name
         if tier < 4:
             unit = f"cold-chain-cooling-unit-mk{tier}"
+            check_icons({"icon": "__pyColdChainLogistics__/graphics/icon/cooling-unit.png"},
+                        items[unit]["icons"], tier)
             r = recipes[unit]
             assert not r.get("enabled", True) and not r.get("hidden", False)
             assert quantities(r["results"]) == {unit: 4}
@@ -203,6 +241,11 @@ def check(data, full_py, industry, space_age):
     if not industry:
         name = "freezing-warehouse"
         assert items[name]["place_result"] == name
+        check_icons(items["preservation-warehouse"], items[name]["icons"], 4)
+        check_icons(items["preservation-warehouse"], data["container"][name]["icons"], 4)
+        if items["preservation-warehouse"].get("dark_background_icons"):
+            check_icons({"icons": items["preservation-warehouse"]["dark_background_icons"]},
+                        items[name]["dark_background_icons"], 4)
         assert data["container"][name]["inventory_size"] == data["container"]["preservation-warehouse"]["inventory_size"]
         assert not recipes[name].get("enabled", True) and not recipes[name].get("hidden", False)
         assert quantities(recipes[name]["ingredients"]) == {

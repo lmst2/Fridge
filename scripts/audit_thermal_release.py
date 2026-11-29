@@ -16,7 +16,7 @@ with zipfile.ZipFile(archive) as bundle:
     required = {
         "control.lua", "info.json", "script/thermal.lua", "script/cold.lua",
         "script/thermal-unlocks.lua", "script/legacy.lua",
-        "compatibility/thermal-prototypes.lua",
+        "compatibility/thermal-prototypes.lua", "graphics/icon/cooling-unit.png",
         *(f"graphics/icon/thermal-mk{i}.png" for i in range(1, 5)),
     }
     assert {prefix + name for name in required} <= names, "Missing runtime thermal files"
