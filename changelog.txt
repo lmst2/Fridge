@@ -1,4 +1,21 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.2.0
+Date: 2026-11-29
+  Features:
+    - Added Refrigeration Mk1, Mk2 and Mk3, slowing spoilage by factors of 5, 10 and 20 respectively.
+    - Added refrigerated variants of ordinary inserters (including basic yellow inserters), steel chests, logistic chests, cargo wagons and PyIndustry warehouses. Each variant requires both the relevant refrigeration research and the ordinary equipment recipe to be unlocked, in either order.
+    - Added tier-specific cooling units and upgrade recipes that consume the preceding equipment tier. Refrigerated variants inherit their ordinary counterparts' mechanical properties and quality-adjusted capacities.
+    - Added powered deep-freezing warehouses. At 0 degrees C, items spoil normally; preservation increases as the temperature falls, stopping spoilage at -100 degrees C. Warehouses gradually warm during power outages and cool again when power returns.
+    - Added PyHardMode-specific thermal inertia and power consumption: default cooling and warming times are approximately 300 and 600 seconds rather than 150 and 300 seconds.
+  Changes:
+    - Full Pyanodons and PyHardMode refrigeration research follows Py1, logistic science and Py2, with separate freezing research at Py3.
+    - Retired the old preservation technologies from the normal research tree. Existing saves retain their earned research and recipes, placed equipment, custom preservation rates, contents and freezer charge.
+    - Space Age freezing cargo and unloading bays now have a research path through the new Freezing technology, using the new deep-freezing warehouse as a crafting ingredient. Previously earned legacy bay recipes remain usable.
+    - Updated all supported language files and clarified the distinction between legacy configurable rates and the fixed Mk rates.
+  Optimizations:
+    - Reused the existing workload-balanced preservation scheduler for all thermal tiers. Each powered deep freezer maintains one thermal state shared across its inventory chunks.
+    - Validated fully occupied factories against version 1.1.0 with identical scheduler slot-work and refresh gaps for matching legacy and deep-freezer workloads.
+---------------------------------------------------------------------------------------------------
 Version: 1.1.0
 Date: 2026-11-29
   Features:
