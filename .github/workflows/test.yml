@@ -212,13 +212,17 @@ jobs:
           dir="$PWD/factorio-test-$PY_CONFIG-data-dir"
           mkdir -p "$dir/mods"
           ln -sfn "$PWD" "$dir/mods/pyColdChainLogistics"
+          ln -sfn "$PWD/test-configs/py-decay-fixture" "$dir/mods/py-cold-chain-decay-test"
+          # New test installation: allow the fixture to supply the decay default.
+          rm -f "$dir/mods/mod-settings.dat"
           python - "$dir" "test-configs/$PY_CONFIG/factorio-test.lock.json" <<'PY'
           import json
           import sys
           from pathlib import Path
           directory, lock = map(Path, sys.argv[1:])
           mods = json.loads(lock.read_text())["mods"]
-          enabled = ["base", "pyColdChainLogistics", *[m for m in mods if m != "factorio-test"]]
+          enabled = ["base", "pyColdChainLogistics", "py-cold-chain-decay-test",
+                     *[m for m in mods if m != "factorio-test"]]
           (directory / "mods" / "mod-list.json").write_text(json.dumps({
               "mods": [{"name": m, "enabled": True} for m in enabled] + [
                   {"name": m, "enabled": False} for m in
@@ -237,6 +241,15 @@ jobs:
         run: |
           dir="$PWD/factorio-test-$PY_CONFIG-data-dir"
           factorio --create "$dir/test-save.zip" --mod-directory "$dir/mods" -c "$dir/config.ini"
+      - name: Measure Py decay at 1x, 5x, 10x and 20x
+        env:
+          PY_CONFIG: ${{ matrix.config }}
+        run: |
+          set -o pipefail
+          dir="$PWD/factorio-test-$PY_CONFIG-data-dir"
+          factorio --test-save "$dir/test-save.zip" --test-arg py-decay --test-ticks 25000 --mod-directory "$dir/mods" -c "$dir/config.ini" | tee "$dir/decay-test.log"
+          grep -E "PY-DECAY " "$dir/decay-test.log" | tee "$dir/decay-report.txt"
+          grep -q "PY-DECAY PASS:" "$dir/decay-report.txt"
       - name: Upload Py reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -245,4 +258,5 @@ jobs:
           path: |
             factorio-test-${{ matrix.config }}-data-dir/*.log
             factorio-test-${{ matrix.config }}-data-dir/progression-report.txt
+            factorio-test-${{ matrix.config }}-data-dir/decay-report.txt
           if-no-files-found: warn

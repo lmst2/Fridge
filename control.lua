@@ -680,3 +680,8 @@ if script.active_mods["factorio-test"] then
     end
     require("__factorio-test__/init")(test_files)
 end
+
+-- Native headless Py decay experiment; the normal runtime never registers it.
+if script.active_mods["py-cold-chain-decay-test"] and script.test_arg == "py-decay" then
+    require("tests.py_decay")
+end

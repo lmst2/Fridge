@@ -1,0 +1,13 @@
+{
+  "name": "py-cold-chain-decay-test",
+  "version": "1.0.0",
+  "title": "Py Cold Chain decay test fixture",
+  "author": "pyColdChainLogistics contributors",
+  "factorio_version": "2.1",
+  "dependencies": [
+    "base >= 2.1.2",
+    "pyalternativeenergy",
+    "pyColdChainLogistics",
+    "? pyhardmode"
+  ]
+}
