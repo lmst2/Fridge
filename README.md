@@ -162,7 +162,27 @@ python scripts/update_mod_portal_info.py
 
 ## Releases
 
-The current release target is Factorio 2.1. Releases are packaged and uploaded manually to the [Factorio Mod Portal](https://mods.factorio.com/mod/pyColdChainLogistics). The Mod Portal retains an older 0.4.0 upload for Factorio 2.0 alongside the current 2.1 versions; it is historical only and is not maintained by this 2.1 source tree. This repository does not automate release versioning, packaging, changelog generation, or release uploads.
+The current release target is Factorio 2.1. The **Release Mod** workflow packages the mod, uploads it to the [Factorio Mod Portal](https://mods.factorio.com/mod/pyColdChainLogistics), and creates a matching GitHub release and version tag. Releases are deliberate, not triggered by every merge.
+
+### One-time setup
+
+Create an API key at [factorio.com/profile](https://factorio.com/profile) with the **ModPortal: Upload Mods** permission. Add it as the repository's `FACTORIO_MOD_PORTAL_UPLOAD_API_KEY` secret under **Settings → Secrets and variables → Actions**. This is separate from both the download credentials and the Mod Portal listing edit key.
+
+### Release a version
+
+1. Update `info.json` with the intended version and add its newest entry to `changelog.txt`. Merge the changes into `main` and wait for **Factorio Tests** to pass.
+2. Open **Actions → Release Mod → Run workflow**, select `main`, and enter the same version. Leave **Publish** unchecked to create a preview ZIP and release notes without uploading or tagging anything.
+3. When ready to release, run the workflow with **Publish** checked. It requires passing Factorio Tests on the exact selected main commit, uploads the validated ZIP to the Mod Portal, then creates the GitHub release `v<version>` with the same ZIP and notes from the changelog.
+
+The version and changelog remain authored in the repository; the workflow does not bump the version or edit source files. It rejects mismatched versions, missing changelog entries, older Portal versions and existing releases with a different ZIP. If the Portal upload succeeds but GitHub release creation fails, retry the same commit and version: the identical Portal ZIP is recognised and not uploaded twice. If a GitHub release or tag already exists, inspect it before retrying; the workflow never overwrites it.
+
+To build a preview locally (Python 3.12 and Git):
+
+```bat
+python scripts/release.py prepare
+```
+
+The ZIP and release notes appear in `build/release/`. The Mod Portal listing description is still maintained separately by the **Update Mod Portal Information** workflow. Its older 0.4.0 upload for Factorio 2.0 is historical and is not maintained by this 2.1 source tree.
 
 ## Licence
 

@@ -2,7 +2,7 @@
 
 ## Release process
 
-- [ ] **Build a new automated release process.** Design it for this repository rather than restoring the inherited fork automation. Automate the agreed release steps for the current Factorio 2.1 target; settle versioning, packaging, changelog handling, and Mod Portal upload behaviour before implementation. Manual Mod Portal uploads remain the current process.
+- [x] **Build a new automated release process.** The Release Mod workflow validates the version and changelog, builds a reproducible release ZIP, requires passing Factorio Tests on the same main commit, and publishes to the Mod Portal and GitHub only when explicitly requested. The first live upload requires the repository upload API key.
 
 ## Preservation behaviour
 
