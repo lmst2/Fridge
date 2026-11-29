@@ -250,6 +250,32 @@ jobs:
           factorio --test-save "$dir/test-save.zip" --test-arg py-decay --test-ticks 25000 --mod-directory "$dir/mods" -c "$dir/config.ini" | tee "$dir/decay-test.log"
           grep -E "PY-DECAY " "$dir/decay-test.log" | tee "$dir/decay-report.txt"
           grep -q "PY-DECAY PASS:" "$dir/decay-report.txt"
+      - name: Upgrade a save from 1.0.2
+        env:
+          PY_CONFIG: ${{ matrix.config }}
+        run: |
+          set -o pipefail
+          dir="$PWD/factorio-test-$PY_CONFIG-data-dir"
+          previous=019b38553759d02c373eb653189fd6bdc2e2ff55
+          git fetch --no-tags --depth=1 origin "$previous"
+          mkdir -p "$dir/previous-release"
+          git archive "$previous" | tar -x -C "$dir/previous-release"
+          ln -sfn "$dir/previous-release" "$dir/mods/pyColdChainLogistics"
+          ln -sfn "$PWD/test-configs/release-upgrade-fixture" "$dir/mods/py-cold-chain-release-upgrade-test"
+          rm -f "$dir/mods/mod-settings.dat"
+          python - "$dir/mods/mod-list.json" <<'PYTHON'
+          import json
+          import sys
+          from pathlib import Path
+          path = Path(sys.argv[1])
+          data = json.loads(path.read_text())
+          data["mods"].append({"name": "py-cold-chain-release-upgrade-test", "enabled": True})
+          path.write_text(json.dumps(data))
+          PYTHON
+          factorio --create "$dir/previous-release-save.zip" --mod-directory "$dir/mods" -c "$dir/config.ini"
+          ln -sfn "$PWD" "$dir/mods/pyColdChainLogistics"
+          factorio --test-save "$dir/previous-release-save.zip" --test-arg release-upgrade --test-ticks 300 --mod-directory "$dir/mods" -c "$dir/config.ini" | tee "$dir/release-upgrade.log"
+          grep -q "RELEASE-UPGRADE PASS:" "$dir/release-upgrade.log"
       - name: Upload Py reports
         if: always()
         uses: actions/upload-artifact@v4

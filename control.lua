@@ -464,6 +464,12 @@ local function init_entities(reset_timing)
                     stack_state_ready = entry.stack_state_ready,
                     bay_signature = entry.bay_signature,
                 }
+                -- Preserve the charge of an existing warehouse when its
+                -- power proxy is rebuilt. Only its first chunk owns it.
+                if entry.kind == "warehouse" and entry.from == 1
+                    and entry.proxy and entry.proxy.valid then
+                    memory[entry.key].warehouse_energy = entry.proxy.energy
+                end
             end
         end
     end
@@ -490,6 +496,10 @@ local function init_entities(reset_timing)
             entry.deadline = known.deadline
 
             if entry.kind == "warehouse" then
+                if known.warehouse_energy ~= nil and entry.proxy and entry.proxy.valid then
+                    entry.proxy.energy = math.min(known.warehouse_energy,
+                        entry.proxy.electric_buffer_size)
+                end
                 if reset_timing or not known.slot_state_ready then
                     entry.slot_state = {}
                     entry.slot_state_ready = false

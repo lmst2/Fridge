@@ -1,6 +1,6 @@
 -- Py compatibility overrides some storage capacity settings.
 local py_storage = not not (mods["pyalienlife"] and mods["pypostprocessing"])
-local py_warehouse = py_storage and (mods["pyindustry"] ~= nil)
+local py_warehouse = mods["pyindustry"] ~= nil
 
 data:extend({
     {

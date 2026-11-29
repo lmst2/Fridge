@@ -118,6 +118,8 @@ The **Factorio Tests** GitHub Actions workflow runs on pushes, pull requests, an
 
 These are download credentials only. They are separate from **FACTORIO_MOD_PORTAL_EDIT_API_KEY**, which is used by the Mod Portal information workflow. Each workflow run also publishes a summary with the counts and individual results of the tests. Test logs and the JSON test report are uploaded as a workflow artifact.
 
+The Full Py and PyHardMode jobs also create a save using the 1.0.2 source, then load it with the candidate. This exercises migration of configured preservation rates, existing inventory contents, warehouse charge and previously earned inserter research.
+
 ## Origins and credits
 
 This is an independent fork and continuation, not an official collaboration with or endorsement by the upstream projects unless explicitly stated.

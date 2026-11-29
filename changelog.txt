@@ -1,4 +1,21 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.1.0
+Date: 2026-11-29
+  Features:
+    - Added separate configurable preservation rates for refrigerators, wagons, inserters, powered warehouses and Space Age freezing storage. Existing saves retain their configured shared refrigerator rate for wagons and inserters.
+    - Aligned refrigeration recipes and technologies with full Pyanodons and PyHardMode science progression; basic refrigeration, preservation wagons and long-handed preservation inserters unlock at Py1.
+  Changes:
+    - Reduced the default refrigerator and logistic refrigerator preservation rate from 20 to 5, and the wagon rate from 20 to 10. Inserters remain at 20; powered warehouses and freezing cargo bays default to full preservation.
+    - Freezing warehouses inherit the PyIndustry warehouse capacity whenever PyIndustry is installed, including standalone installations.
+    - Updated item descriptions, translations and compatibility documentation.
+  Bugfixes:
+    - Fixed preservation stopping when the refrigerator rate was set to 1.
+    - Corrected preservation timing for new, replaced and merged stacks, runtime rate changes and warehouse power interruptions.
+    - Preserved existing warehouse charge when rebuilding power proxies after a configuration change.
+    - Corrected Space Age freezing cargo-bay slot allocation for connected bays of different qualities, including mixed ordinary and freezing bays.
+    - Restored previously earned preservation inserter research on full Py upgrades when the new prerequisites have been researched.
+    - Hid the overridden warehouse capacity setting in standalone PyIndustry installations.
+---------------------------------------------------------------------------------------------------
 Version: 1.0.2
 Date: 2026-10-24
   Changes:
