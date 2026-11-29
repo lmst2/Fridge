@@ -12,6 +12,7 @@
     "base >= 2.1.2",
     "?space-age",
     "(?) Factorio-Tiberium",
-    "(?) pypostprocessing"
+    "(?) pypostprocessing",
+    "? aai-loaders >= 0.3.0"
   ]
 }

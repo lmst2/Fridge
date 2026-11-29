@@ -27,7 +27,35 @@ thermal.equipment = {
     { ordinary = "py-warehouse-basic",     type = "container",          kind = "container", units = 24, mod = "pyindustry", freezing = true },
 }
 
+-- AAI discovers its native loader family by name and companion pipe.
+-- Collect only available ordinary AAI loader-1x1 prototypes, once per stage.
+-- Exclude our own variants on runtime reinitialisation.
+function thermal.add_aai_loaders(entities)
+    local existing, names = {}, {}
+    for _, equipment in ipairs(thermal.equipment) do
+        existing[equipment.ordinary] = true
+    end
+    for name, entity in pairs(entities or {}) do
+        if entity.type == "loader-1x1" and name:match("^aai%-.*loader$")
+            and not name:match("%-cold%-chain%-mk%d%-loader$")
+            and not existing[name] then
+            names[#names + 1] = name
+        end
+    end
+    table.sort(names)
+    for _, name in ipairs(names) do
+        thermal.equipment[#thermal.equipment + 1] = {
+            ordinary = name, type = "loader-1x1", kind = "loader",
+            units = 2, mod = "aai-loaders",
+        }
+    end
+end
+
 function thermal.variant_name(equipment, tier)
+    if equipment.kind == "loader" then
+        -- Retain AAI's aai-...-loader naming contract.
+        return (equipment.ordinary:gsub("%-loader$", "-cold-chain-mk" .. tier .. "-loader"))
+    end
     if tier == 4 then return "freezing-" .. equipment.ordinary end
     return "refrigerated-" .. equipment.ordinary .. "-mk" .. tier
 end

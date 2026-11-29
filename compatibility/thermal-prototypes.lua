@@ -189,6 +189,13 @@ for tier, spec in ipairs(thermal.tiers) do
     }})
 end
 
+-- AAI's API builds new speed tiers; we need identical mechanical variants of
+-- already-generated loaders instead. Copy the final entity, item and its
+-- associated fluid tank (when present), retaining AAI's runtime naming.
+if mods["aai-loaders"] and settings.startup["aai-loaders-mode"].value ~= "graphics-only" then
+    thermal.add_aai_loaders(data.raw["loader-1x1"])
+end
+
 for _, equipment in ipairs(thermal.equipment) do
     local ordinary = equipment.ordinary
     local entity = data.raw[equipment.type] and data.raw[equipment.type][ordinary]
@@ -196,7 +203,8 @@ for _, equipment in ipairs(thermal.equipment) do
         or (data.raw["item-with-entity-data"] and data.raw["item-with-entity-data"][ordinary])
     if (not equipment.mod or mods[equipment.mod])
         and entity and item and item.place_result == ordinary
-        and data.raw.recipe[ordinary] and entity.minable then
+        and data.raw.recipe[ordinary] and entity.minable
+        and (equipment.kind ~= "loader" or not data.raw.recipe[ordinary].hidden) then
         local last_tier = equipment.freezing and 4 or 3
         for tier = 1, last_tier do
             local spec = thermal.tiers[tier]
@@ -205,7 +213,8 @@ for _, equipment in ipairs(thermal.equipment) do
             local localised_name = tier == 4 and {"cold-chain.freezing-variant", ordinary_name}
                 or {"cold-chain.refrigerated-variant", ordinary_name, tostring(tier)}
             local description = tier == 4 and {"cold-chain.freezing-description"}
-                or {"cold-chain.refrigeration-description", tostring(spec.rate)}
+                or {equipment.kind == "loader" and "cold-chain.loader-description"
+                    or "cold-chain.refrigeration-description", tostring(spec.rate)}
             local new_entity = table.deepcopy(entity)
             local new_item = table.deepcopy(item)
             for _, prototype in ipairs({new_entity, new_item}) do
@@ -241,11 +250,27 @@ for _, equipment in ipairs(thermal.equipment) do
             if item.dark_background_icons and #item.dark_background_icons > 0 then
                 new_item.dark_background_icons = icons({icons = item.dark_background_icons, icon_size = item.icon_size}, tier)
             end
+            if equipment.kind == "loader" then
+                -- Leave the original mechanical belt animation/speed intact.
+                tint_graphics(new_entity.structure, tints[tier])
+                local source_pipe = data.raw["storage-tank"][ordinary .. "-pipe"]
+                if source_pipe then
+                    local pipe = table.deepcopy(source_pipe)
+                    pipe.name = name .. "-pipe"
+                    pipe.localised_name = localised_name
+                    data:extend({pipe})
+                end
+            end
             new_item.place_result = name
             local previous = tier == 1 and ordinary or thermal.variant_name(equipment, tier - 1)
             local inputs = {ingredient(previous, 1)}
             if tier <= 3 then
-                inputs[#inputs + 1] = ingredient(thermal.unit_name(tier), equipment.units)
+                local units = equipment.units
+                if equipment.kind == "loader" then
+                    -- 2 units at 15 items/s; one extra per additional 15/s.
+                    units = math.max(2, 1 + math.ceil(entity.speed / 0.03125))
+                end
+                inputs[#inputs + 1] = ingredient(thermal.unit_name(tier), units)
             else
                 inputs[#inputs + 1] = ingredient("heat-exchanger", 2)
                 inputs[#inputs + 1] = ingredient("processing-unit", 2)

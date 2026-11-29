@@ -727,6 +727,63 @@ local function process_inserter(entry, tick)
     return 1
 end
 
+--- Preserve only items observed in the same local loader lane and position.
+-- Moving items can pass between visits; never credit a new arrival for the
+-- whole elapsed interval. Loader line handles are ephemeral and are not
+-- stored in the scheduler. No connected transport belt is walked.
+local function process_loader(entry, tick)
+    if not alive(entry) then return 0 end
+
+    local entity = entry.entity
+    local elapsed = tick - entry.last
+    entry.last = tick
+    local recover = elapsed > 0 and recovery_for(entry, elapsed, tick) or 0
+    if entry.loader_direction ~= entity.direction
+        or entry.loader_type ~= entity.loader_type then
+        entry.line_state = nil
+        entry.loader_direction, entry.loader_type = entity.direction, entity.loader_type
+    end
+    local lanes = entry.line_state or {}
+    entry.line_state = lanes
+    local work, deadline = 0, nil
+    for lane = 1, entity.get_max_transport_line_index() do
+        local line = entity.get_transport_line(lane)
+        local previous = lanes[lane] or {}
+        lanes[lane] = previous
+        local count = #line
+        work = work + 1 + count
+        for index = 1, count do
+            local stack = line[index]
+            local spoils_at = stack.valid_for_read and stack.spoil_tick or 0
+            if spoils_at > 0 then
+                local position = line.get_item_position(index)
+                local quality = stack.quality.name
+                local state = previous[index]
+                if recover > 0 and state
+                    and state.position == position and state.name == stack.name
+                    and state.count == stack.count and state.quality == quality
+                    and state.spoil_tick == spoils_at then
+                    preserve_stack(stack, recover, tick)
+                    spoils_at = stack.spoil_tick
+                end
+                state = state or {}
+                state.position, state.name, state.count = position, stack.name, stack.count
+                state.quality, state.spoil_tick = quality, spoils_at
+                previous[index] = state
+                if not deadline or spoils_at < deadline then deadline = spoils_at end
+            else
+                previous[index] = false
+            end
+        end
+        for index = count + 1, #previous do previous[index] = nil end
+    end
+
+    entry.deadline = deadline
+    scheduler.set_work(entry, work)
+    scheduler.schedule(entry, tick)
+    return work
+end
+
 --- Sample every tracked warehouse's energy buffer. A transition resets every
 -- chunk's elapsed-time baseline, so a power cut and restoration between normal
 -- inventory visits cannot be mistaken for continuous powered operation.
@@ -929,6 +986,8 @@ function executor.process_entry(entry, tick)
     local kind = entry.kind
     if kind == "inserter" then
         return process_inserter(entry, tick)
+    elseif kind == "loader" then
+        return process_loader(entry, tick)
     elseif kind == "probe" then
         -- Probes briefly lived in the queue during development; sweep any
         -- stragglers out of saves from that window.

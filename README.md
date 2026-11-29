@@ -35,6 +35,12 @@ All previously placed 1.1.0 and earlier equipment and previously earned research
 
 Space Age freezing bays preserve only their allocated quality-adjusted ranges. Connected ordinary cargo bays advance the allocation, so freezing bays separated by ordinary bays retain distinct, non-consecutive ranges. The hub's native inventory and ranges allocated to ordinary bays are not preserved.
 
+### AAI Loaders (optional)
+
+With AAI Loaders 0.3.0 or later installed in lubricated or expensive mode, each available mechanical loader speed supports Refrigeration Mk1–Mk3. Unlock the ordinary loader and the refrigeration tier to craft its upgrade. Lubricated variants still require AAI's lubricant supply. AAI graphics-only mode adds no refrigerated loaders.
+
+The scheduler preserves confirmed resident stacks on each loader's local transport lines; ordinary connected belts are never preserved. This is most useful for backed-up loaders. Items that move through between scheduled visits may receive less than the nominal 5×/10×/20× slowdown, especially on fast loaders. No continuous connected-belt scan is performed.
+
 ## Known limitations
 
 - **Space Age slot allocation is a mod convention:** Factorio exposes one shared hub inventory and connected cargo-bay capacities, but no bay-to-slot ownership mapping. This mod assigns each connected bay a contiguous range in ascending entity unit-number order. The allocation is deterministic, but it is not a game-defined ownership boundary.

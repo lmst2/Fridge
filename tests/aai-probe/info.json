@@ -1,0 +1,13 @@
+{
+  "name": "pccl-aai-probe",
+  "version": "0.0.1",
+  "title": "Cold chain AAI regression",
+  "author": "pyColdChainLogistics",
+  "factorio_version": "2.1",
+  "spoiling_required": true,
+  "dependencies": [
+    "base >= 2.1.6",
+    "aai-loaders = 0.3.0",
+    "pyColdChainLogistics"
+  ]
+}

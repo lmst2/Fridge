@@ -73,26 +73,28 @@ describe({ "preservation-platform-warehouse",
 
 -- Build descriptors once. No equipment/technology lookup occurs on tick.
 -- Powered freezing uses a native electrical buffer and integrated recovery.
-for _, equipment in ipairs(thermal.equipment) do
-    local inventory
-    if equipment.type == "cargo-wagon" then
-        inventory = defines.inventory.cargo_wagon
-    elseif equipment.kind == "container" then
-        inventory = defines.inventory.chest
-    end
-    for tier = 1, thermal.active_tiers do
-        local spec = thermal.tiers[tier]
-        TRACKED[thermal.variant_name(equipment, tier)] = {
-            kind = equipment.kind,
-            inventory = inventory,
-            rate_key = spec.rate_key,
-            fixed_rate = spec.rate,
-        }
-    end
-    if equipment.freezing then
-        TRACKED[thermal.variant_name(equipment, 4)] = {
-            kind = "warehouse", inventory = inventory, cold = true,
-        }
+local function describe_thermal_equipment()
+    for _, equipment in ipairs(thermal.equipment) do
+        local inventory
+        if equipment.type == "cargo-wagon" then
+            inventory = defines.inventory.cargo_wagon
+        elseif equipment.kind == "container" then
+            inventory = defines.inventory.chest
+        end
+        for tier = 1, thermal.active_tiers do
+            local spec = thermal.tiers[tier]
+            TRACKED[thermal.variant_name(equipment, tier)] = {
+                kind = equipment.kind,
+                inventory = inventory,
+                rate_key = spec.rate_key,
+                fixed_rate = spec.rate,
+            }
+        end
+        if equipment.freezing then
+            TRACKED[thermal.variant_name(equipment, 4)] = {
+                kind = "warehouse", inventory = inventory, cold = true,
+            }
+        end
     end
 end
 TRACKED["freezing-warehouse"] = {
@@ -213,6 +215,7 @@ local function track(entity)
             fixed_rate = spec.fixed_rate,
             entity = entity,
             stack_state_ready = spec.kind == "inserter",
+            work = spec.kind == "loader" and 2 or nil,
         }
         scheduler.queue_add(entry)
         return
@@ -382,6 +385,8 @@ local function reset_preservation_timing(tick)
             or entry.kind == "platform" then
             entry.slot_state = {}
             entry.slot_state_ready = false
+        elseif entry.kind == "loader" then
+            entry.line_state = nil
         elseif entry.kind == "inserter" then
             entry.stack_state = nil
             entry.stack_state_ready = false
@@ -662,6 +667,10 @@ local function migrate_storage()
 end
 
 local function init_events()
+    if script.active_mods["aai-loaders"] then
+        thermal.add_aai_loaders(prototypes.get_entity_filtered{{filter = "type", type = "loader-1x1"}})
+    end
+    describe_thermal_equipment()
     config.refresh()
     executor.init_cache()
 
