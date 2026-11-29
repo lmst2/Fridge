@@ -260,7 +260,7 @@ local RATE_KEY_BY_KIND = {
 }
 
 local function rate_for(entry)
-    return config.rates[entry.rate_key or RATE_KEY_BY_KIND[entry.kind]]
+    return entry.fixed_rate or config.rates[entry.rate_key or RATE_KEY_BY_KIND[entry.kind]]
 end
 
 local function copy_rates(rates)
@@ -359,8 +359,13 @@ end
 -- Rate changes split the interval so a new setting is never applied
 -- retrospectively. Each entry uses its own category's rate.
 local function recovery_for(entry, elapsed, tick)
-    local key = entry.rate_key or RATE_KEY_BY_KIND[entry.kind]
     local from_tick = tick - elapsed
+    -- The new thermal tiers have immutable rates, so their visits need not
+    -- consult the legacy settings history at all.
+    if entry.fixed_rate then
+        return recovery_at_rate(from_tick, tick, entry.fixed_rate)
+    end
+    local key = entry.rate_key or RATE_KEY_BY_KIND[entry.kind]
     local history = storage.preservation_rate_history
     if not history or #history == 0 then
         return recovery_at_rate(from_tick, tick, config.rates[key])

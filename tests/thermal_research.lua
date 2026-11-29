@@ -1,0 +1,122 @@
+-- Shared native research scenario, run in all five CI configurations.
+local thermal = require("script.thermal")
+local research_test = {}
+
+local function check_matrix(force)
+    local ready = true
+    for tier = 1, thermal.active_tiers do
+        local tech = force.technologies[thermal.tiers[tier].id]
+        local unit = force.recipes[thermal.unit_name(tier)]
+        assert(tech and tech.enabled and unit and not unit.hidden,
+            "Passive thermal research or unit is unavailable")
+        ready = ready and tech.researched and unit.enabled
+        for _, equipment in ipairs(thermal.equipment) do
+            local recipe = force.recipes[thermal.variant_name(equipment, tier)]
+            if recipe then
+                local ordinary = assert(force.recipes[equipment.ordinary])
+                assert(recipe.enabled == (ready and ordinary.enabled),
+                    force.name .. ": wrong conditional unlock for " .. recipe.name)
+                assert(not recipe.hidden, "Generated passive recipe is hidden")
+            elseif prototypes.entity[thermal.variant_name(equipment, tier)] then
+                error("Variant entity has no force recipe")
+            end
+        end
+    end
+    local freezer = force.recipes["freezing-py-warehouse-basic"]
+    assert(not freezer or not freezer.enabled, "Staged freezer became craftable")
+end
+
+local function set_tech(force, name, researched)
+    local technology = assert(force.technologies[name], "Missing technology: " .. name)
+    technology.researched = researched
+    check_matrix(force)
+end
+
+function research_test.run()
+    local a = game.create_force("cold-chain-research-equipment-first")
+    local b = game.create_force("cold-chain-research-thermal-first")
+    local mk1, mk2, mk3 = thermal.tiers[1].id, thermal.tiers[2].id, thermal.tiers[3].id
+    local fast = "fast-inserter"
+    local names = {}
+    for tier = 1, 3 do
+        names[tier] = "refrigerated-fast-inserter-mk" .. tier
+    end
+
+    check_matrix(a)
+    check_matrix(b)
+    assert(not a.recipes[fast].enabled and not b.recipes[fast].enabled,
+        "Fresh test forces already have fast inserters")
+
+    -- Both research orders use real engine research events, not a call to
+    -- the synchronizer. Scripted research permits out-of-order prerequisites.
+    set_tech(a, fast, true)
+    assert(a.recipes[fast].enabled and not a.recipes[names[1]].enabled)
+    assert(not b.recipes[fast].enabled)
+    set_tech(a, mk1, true)
+    assert(a.recipes[names[1]].enabled and not a.recipes[names[2]].enabled)
+    assert(not b.recipes[names[1]].enabled, "Research leaked to another force")
+
+    set_tech(b, mk1, true)
+    assert(not b.recipes[names[1]].enabled)
+    set_tech(b, fast, true)
+    assert(b.recipes[names[1]].enabled, "Thermal-first order did not unlock")
+
+    -- Higher research alone must not bypass the missing preceding tier.
+    set_tech(a, mk3, true)
+    assert(not a.recipes[names[3]].enabled)
+    set_tech(a, mk2, true)
+    assert(a.recipes[names[2]].enabled and a.recipes[names[3]].enabled)
+
+    a.reset_technology_effects()
+    check_matrix(a)
+    assert(a.recipes[names[3]].enabled, "Technology effects reset lost conditional access")
+    set_tech(a, fast, false)
+    for _, name in ipairs(names) do assert(not a.recipes[name].enabled) end
+    set_tech(a, fast, true)
+    set_tech(a, mk1, false)
+    for _, name in ipairs(names) do assert(not a.recipes[name].enabled) end
+    set_tech(a, mk1, true)
+    check_matrix(b)
+
+    -- Check the late ordinary recipe gate independently of technology names.
+    -- Reconstruct the actual producers from the final loaded tech effects.
+    local ordinary_names = {}
+    for _, equipment in ipairs(thermal.equipment) do
+        if a.recipes[thermal.variant_name(equipment, 1)] then
+            ordinary_names[equipment.ordinary] = true
+        end
+    end
+    local producers = {}
+    for _, technology in pairs(a.technologies) do
+        for _, effect in pairs(technology.prototype.effects or {}) do
+            if effect.type == "unlock-recipe" and ordinary_names[effect.recipe] then
+                producers[effect.recipe] = technology.name
+            end
+        end
+    end
+    -- Research each real equipment gate. All supported recipes have an
+    -- ordinary recipe enabled by default or an actual unlock effect.
+    for _, equipment in ipairs(thermal.equipment) do
+        if a.recipes[thermal.variant_name(equipment, 1)] then
+            if not a.recipes[equipment.ordinary].enabled then
+                local producer = assert(producers[equipment.ordinary],
+                    "No producer tech for " .. equipment.ordinary)
+                set_tech(a, producer, true)
+            end
+            assert(a.recipes[thermal.variant_name(equipment, 1)].enabled,
+                "Late ordinary unlock did not enable its Mk1: " .. equipment.ordinary)
+        end
+    end
+
+    -- Reset and merge are separate lifecycle events; assert the resulting
+    -- force's actual recipe state rather than assuming merge semantics.
+    b.reset()
+    check_matrix(b)
+    assert(not b.recipes[names[1]].enabled)
+    game.merge_forces(a, b)
+    check_matrix(b)
+    b.reset()
+    game.merge_forces(b, game.forces.neutral)
+end
+
+return research_test

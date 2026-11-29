@@ -1,0 +1,56 @@
+-- Synchronize only the explicit supported equipment variants, and only
+-- when a force's research/recipe state may have changed. There is no tick
+-- handler and no per-force cache that could become stale across saves.
+local thermal = require("script.thermal")
+
+local unlocks = {}
+
+function unlocks.sync(force)
+    if not (force and force.valid) then return end
+    local technologies, recipes = force.technologies, force.recipes
+
+    -- Require the whole thermal chain, including the cooling-unit unlocks.
+    -- A script can reverse a lower tier without reversing its successors.
+    local ready = {}
+    local previous_ready = true
+    for tier = 1, thermal.active_tiers do
+        local technology = technologies[thermal.tiers[tier].id]
+        local component = recipes[thermal.unit_name(tier)]
+        previous_ready = previous_ready and technology and technology.researched
+            and component and component.enabled or false
+        ready[tier] = previous_ready
+    end
+
+    for _, equipment in ipairs(thermal.equipment) do
+        local ordinary = recipes[equipment.ordinary]
+        local equipment_ready = ordinary and ordinary.enabled or false
+        for tier = 1, thermal.active_tiers do
+            local recipe = recipes[thermal.variant_name(equipment, tier)]
+            if recipe then
+                local enabled = equipment_ready and ready[tier]
+                if recipe.enabled ~= enabled then recipe.enabled = enabled end
+            end
+        end
+    end
+end
+
+function unlocks.sync_all()
+    for _, force in pairs(game.forces) do unlocks.sync(force) end
+end
+
+function unlocks.register_events()
+    script.on_event({
+        defines.events.on_research_finished,
+        defines.events.on_research_reversed,
+    }, function(event) unlocks.sync(event.research.force) end)
+    script.on_event({
+        defines.events.on_force_created,
+        defines.events.on_force_reset,
+        defines.events.on_technology_effects_reset,
+    }, function(event) unlocks.sync(event.force) end)
+    script.on_event(defines.events.on_forces_merged,
+        function(event) unlocks.sync(event.destination) end)
+    script.on_event(defines.events.on_game_created_from_scenario, unlocks.sync_all)
+end
+
+return unlocks

@@ -1,7 +1,10 @@
--- Thermal variants shared by the data stage and, later, the runtime.
+-- Thermal variants shared by the data stage and runtime.
 -- Ordinary item, recipe and entity IDs coincide for these supported machines.
 -- Keep the legacy 1.1.0 IDs separate: their rates and recipes are unchanged.
 local thermal = {}
+
+-- Only these passive tiers are active. The powered freezer stays staged.
+thermal.active_tiers = 3
 
 thermal.tiers = {
     { id = "cold-chain-refrigeration-mk1", rate_key = "mk1", rate = 5,  count = 50 },

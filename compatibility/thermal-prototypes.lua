@@ -1,6 +1,6 @@
 -- Generate from final ordinary prototypes, after the existing compatibility
--- adjustments. This batch deliberately leaves the research and recipes
--- inaccessible until the runtime implements the new tier rates.
+-- adjustments. Passive tier recipes are unlocked by the runtime; the
+-- powered freezing technology/recipe remain staged until cold simulation.
 local thermal = require("script.thermal")
 local tech = data.raw.technology
 
@@ -84,10 +84,11 @@ local function ingredient(name, amount)
     return {type = "item", name = name, amount = amount}
 end
 
-local function recipe(name, inputs, amount, localised_name, description)
+local function recipe(name, inputs, amount, localised_name, description, tier)
     return {
         type = "recipe", name = name,
-        enabled = false, hidden = true, hidden_in_factoriopedia = true,
+        enabled = false, hidden = tier > thermal.active_tiers,
+        hidden_in_factoriopedia = tier > thermal.active_tiers,
         ingredients = inputs, results = {ingredient(name, amount)},
         localised_name = localised_name, localised_description = description,
     }
@@ -142,16 +143,21 @@ for tier, spec in ipairs(thermal.tiers) do
             {
                 type = "item", name = name, icons = icons(fridge_icon, tier),
                 subgroup = "intermediate-product", order = "z[cold-chain]-" .. tier,
-                stack_size = 100, hidden_in_factoriopedia = true,
+                stack_size = 100, hidden_in_factoriopedia = false,
                 localised_name = localised_name, localised_description = description,
             },
-            recipe(name, inputs, 4, localised_name, description),
+            recipe(name, inputs, 4, localised_name, description, tier),
         })
         effects[1] = {type = "unlock-recipe", recipe = name}
+        effects[2] = {
+            type = "nothing", icons = icons(fridge_icon, tier),
+            effect_description = {"cold-chain.conditional-unlock"},
+        }
     end
     data:extend({{
         type = "technology", name = spec.id, icons = icons(fridge_icon, tier),
-        enabled = false, hidden = true, hidden_in_factoriopedia = true,
+        enabled = tier <= thermal.active_tiers, hidden = tier > thermal.active_tiers,
+        hidden_in_factoriopedia = tier > thermal.active_tiers,
         prerequisites = required,
         unit = research_unit(tier, required),
         effects = effects,
@@ -186,7 +192,7 @@ for _, equipment in ipairs(thermal.equipment) do
                 prototype.icons = icons(item, tier)
                 prototype.localised_name = localised_name
                 prototype.localised_description = description
-                prototype.hidden_in_factoriopedia = true
+                prototype.hidden_in_factoriopedia = tier > thermal.active_tiers
                 prototype.factoriopedia_alternative = nil
                 prototype.order = (item.order or "") .. "[cold-chain]-" .. tier
             end
@@ -197,7 +203,7 @@ for _, equipment in ipairs(thermal.equipment) do
             -- cannot have next_upgrade in Factorio; use its crafting recipe.
             new_entity.fast_replaceable_group = equipment.type ~= "cargo-wagon"
                 and "cold-chain-" .. ordinary or nil
-            new_entity.next_upgrade = equipment.type ~= "cargo-wagon" and tier < last_tier
+            new_entity.next_upgrade = equipment.type ~= "cargo-wagon" and tier < thermal.active_tiers
                 and thermal.variant_name(equipment, tier + 1) or nil
             if equipment.type == "cargo-wagon" then
                 new_entity.color = tints[tier]
@@ -220,7 +226,14 @@ for _, equipment in ipairs(thermal.equipment) do
                 inputs[#inputs + 1] = ingredient("processing-unit", 2)
                 inputs[#inputs + 1] = ingredient("electric-engine-unit", 4)
             end
-            data:extend({new_entity, new_item, recipe(name, inputs, 1, localised_name, description)})
+            local variant_recipe = recipe(name, inputs, 1, localised_name, description, tier)
+            if tier <= thermal.active_tiers then
+                -- Factoriopedia explains the research gate without adding a
+                -- static unlock effect (which would bypass the other gate).
+                variant_recipe.alternative_unlock_methods = {spec.id}
+                variant_recipe.localised_description = {"cold-chain.conditional-recipe", description}
+            end
+            data:extend({new_entity, new_item, variant_recipe})
         end
     end
 end

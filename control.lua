@@ -17,6 +17,8 @@
 local config = require("script.config")
 local scheduler = require("script.scheduler")
 local executor = require("script.executor")
+local thermal = require("script.thermal")
+local unlocks = require("script.thermal-unlocks")
 
 local floor = math.floor
 
@@ -30,7 +32,8 @@ local PRESERVATION_STATE_VERSION = 3
 --
 --   kind         how the entry is processed
 --   inventory    which inventory to walk
---   rate_key     which independent preservation-rate setting controls it
+--   rate_key     which legacy setting or thermal tier controls it
+--   fixed_rate   immutable Mk rate (nil for configurable legacy equipment)
 local TRACKED = {}
 
 local function describe(names, spec)
@@ -65,6 +68,27 @@ describe({ "preservation-warehouse" },
 describe({ "preservation-platform-warehouse",
            "preservation-platform-unloading-bay" },
          { kind = "bay" })
+
+-- Build descriptors once. No equipment/technology lookup occurs on tick.
+-- Only passive refrigeration uses these rates; freezing keeps its old
+-- warehouse/bay implementation until the powered cold-system batch.
+for _, equipment in ipairs(thermal.equipment) do
+    local inventory
+    if equipment.type == "cargo-wagon" then
+        inventory = defines.inventory.cargo_wagon
+    elseif equipment.kind == "container" then
+        inventory = defines.inventory.chest
+    end
+    for tier = 1, thermal.active_tiers do
+        local spec = thermal.tiers[tier]
+        TRACKED[thermal.variant_name(equipment, tier)] = {
+            kind = equipment.kind,
+            inventory = inventory,
+            rate_key = spec.rate_key,
+            fixed_rate = spec.rate,
+        }
+    end
+end
 
 --- Rebuild one platform entry from the hub's actual connected cargo bays.
 -- The hub API excludes disconnected bays and distinguishes platform hubs from
@@ -177,6 +201,7 @@ local function track(entity)
             key = entity.unit_number,
             kind = spec.kind,
             rate_key = spec.rate_key,
+            fixed_rate = spec.fixed_rate,
             entity = entity,
             stack_state_ready = spec.kind == "inserter",
         }
@@ -206,6 +231,7 @@ local function track(entity)
             key = scheduler.chunk_key(entity.unit_number, chunk),
             kind = spec.kind,
             rate_key = spec.rate_key,
+            fixed_rate = spec.fixed_rate,
             entity = entity,
             uid = entity.unit_number,
             proxy = proxy,
@@ -632,6 +658,7 @@ local function init_events()
     script.on_event(defines.events.on_train_created, OnTrainCreated)
     script.on_event(defines.events.on_surface_renamed, OnSurfaceRenamed)
     script.on_event(defines.events.on_runtime_mod_setting_changed, OnSettingsChanged)
+    unlocks.register_events()
 end
 
 ---- Lifecycle ----
@@ -669,6 +696,7 @@ script.on_init(function()
     init_events()
     local reset_timing = migrate_storage()
     init_entities(reset_timing)
+    unlocks.sync_all()
 end)
 
 script.on_configuration_changed(function()
@@ -679,6 +707,7 @@ script.on_configuration_changed(function()
     init_events()
     local reset_timing = migrate_storage()
     init_entities(reset_timing)
+    unlocks.sync_all()
 end)
 
 -- Register the regression suite only when Factorio Test is enabled. It is not

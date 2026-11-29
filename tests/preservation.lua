@@ -117,7 +117,7 @@ local function create_platform_bay(platform, name, position, quality)
 end
 
 --- Create rolling stock without a build event, so on_train_created must track it.
-local function create_preservation_wagon()
+local function create_preservation_wagon(name)
     local surface = game.surfaces.nauvis
     local x, y = 1001, 81
 
@@ -133,7 +133,7 @@ local function create_preservation_wagon()
     end
 
     local wagon = surface.create_entity {
-        name = "preservation-wagon",
+        name = name or "preservation-wagon",
         position = { x = x, y = y },
         direction = defines.direction.east,
         force = game.forces.player,
@@ -563,6 +563,67 @@ describe("preservation runtime", function()
                 assert(held_stack.valid_for_read, "The inserter's test item unexpectedly spoiled")
                 assert(held_stack.spoil_tick > baseline,
                     "A preservation inserter did not extend its held item's spoil tick")
+            end)
+        end)
+    end)
+
+    test("fixed Mk tiers preserve chests, inserter hands and train-discovered wagons", function()
+        local entries, stacks, baselines, rates, chest_counts, chest_work = {}, {}, {}, {}, {}, {}
+        local start = game.tick
+
+        local function add(entity, stack, tier)
+            local entry = assert(scheduler.entry_for(entity.unit_number), "New variant untracked")
+            local rate = ({5, 10, 20})[tier]
+            assert(entry.fixed_rate == rate and entry.rate_key == "mk" .. tier,
+                "Wrong fixed rate on " .. entity.name)
+            executor.probe_remove(entity.unit_number)
+            local cost = executor.process_entry(entry, start)
+            scheduler.schedule_at(entry, start, 1000)
+            entries[#entries + 1] = entry
+            stacks[#stacks + 1] = stack
+            baselines[#baselines + 1] = stack.spoil_tick
+            rates[#rates + 1] = rate
+            return cost
+        end
+
+        local ordinary = create_entity("steel-chest")
+        assert(not scheduler.entry_for(ordinary.unit_number),
+            "Ordinary equipment was automatically upgraded or tracked")
+        for tier = 1, 3 do
+            local chest = create_entity("refrigerated-steel-chest-mk" .. tier)
+            local chest_stack = add_spoilable(chest.get_inventory(defines.inventory.chest))
+            chest_counts[tier] = #scheduler.chunk_keys(chest.unit_number)
+            chest_work[tier] = add(chest, chest_stack, tier)
+
+            local inserter = create_entity("refrigerated-inserter-mk" .. tier)
+            local held = inserter.held_stack
+            assert(held.set_stack {name = SPOILABLE_ITEM, count = 1})
+            held.spoil_tick = start + 10000
+            assert(add(inserter, held, tier) == 1, "Inserter cost more than one slot")
+        end
+        local wagon = create_preservation_wagon("refrigerated-cargo-wagon-mk2")
+        add(wagon, add_spoilable(wagon.get_inventory(defines.inventory.cargo_wagon)), 2)
+        assert(chest_counts[1] == chest_counts[2] and chest_counts[2] == chest_counts[3],
+            "Thermal tier multiplied the number of queue entries")
+        assert(chest_work[1] == chest_work[2] and chest_work[2] == chest_work[3],
+            "Same equipment capacity incurred different scan costs")
+
+        after_ticks(50, function()
+            -- Change every legacy rate mid-interval; fixed tiers bypass the
+            -- history and must keep exactly their original recovery.
+            set_rate("fridge", 1)
+            set_rate("inserter", 1)
+            set_rate("wagon", 1)
+            after_ticks(50, function()
+                local now = game.tick
+                for i, entry in ipairs(entries) do
+                    assert(entry.last == start, "Unexpected scheduler visit")
+                    executor.process_entry(entry, now)
+                    local aged = math.floor(now / rates[i]) - math.floor(start / rates[i])
+                    local expected = baselines[i] + (now - start) - aged
+                    assert(stacks[i].spoil_tick == expected,
+                        entry.entity.name .. ": fixed recovery mismatch")
+                end
             end)
         end)
     end)

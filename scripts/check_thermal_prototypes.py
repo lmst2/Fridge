@@ -73,7 +73,10 @@ def check(data, full_py, industry, space_age):
         assert entity["localised_name"] == items[variant]["localised_name"]
         assert entity["localised_description"] == items[variant]["localised_description"]
         recipe = recipes[variant]
-        assert not recipe.get("enabled", True) and recipe["hidden"], variant
+        assert not recipe.get("enabled", True), variant
+        assert recipe.get("hidden", False) == (tier == 4), variant
+        if tier < 4:
+            assert recipe.get("alternative_unlock_methods") == [f"cold-chain-refrigeration-mk{tier}"], variant
         assert quantities(recipe["results"]) == {variant: 1}, variant
         prior = ordinary if tier == 1 else f"refrigerated-{ordinary}-mk{tier-1}"
         inputs = {prior: 1}
@@ -87,8 +90,6 @@ def check(data, full_py, industry, space_age):
         if kind != "cargo-wagon":
             if tier < 3:
                 next_upgrade = f"refrigerated-{ordinary}-mk{tier+1}"
-            elif ordinary == "py-warehouse-basic" and tier == 3:
-                next_upgrade = "freezing-py-warehouse-basic"
         assert entity.get("next_upgrade") == next_upgrade, variant
         if next_upgrade:
             assert entity["fast_replaceable_group"] == data[kind][next_upgrade]["fast_replaceable_group"]
@@ -136,7 +137,8 @@ def check(data, full_py, industry, space_age):
         packs.update(tier_packs)
         tech_name = f"cold-chain-refrigeration-mk{tier}" if tier < 4 else "cold-chain-freezing"
         t = tech[tech_name]
-        assert t["hidden"] and not t.get("enabled", True), tech_name
+        assert t.get("hidden", False) == (tier == 4), tech_name
+        assert t.get("enabled", True) == (tier < 4), tech_name
         prior = ancestors(tech_name)
         assert tech_name not in prior and (previous is None or previous in prior), tech_name
         assert science(tech_name) == packs, (tech_name, science(tech_name), packs)
@@ -144,7 +146,7 @@ def check(data, full_py, industry, space_age):
         if tier < 4:
             unit = f"cold-chain-cooling-unit-mk{tier}"
             r = recipes[unit]
-            assert not r.get("enabled", True) and r["hidden"]
+            assert not r.get("enabled", True) and not r.get("hidden", False)
             assert quantities(r["results"]) == {unit: 4}
             assert quantities(r["ingredients"]) == components[tier-1]
             assert unlocks[unit] == {tech_name}, (unit, unlocks[unit])
