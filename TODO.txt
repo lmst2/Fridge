@@ -6,6 +6,38 @@
 
 - [ ] **1. Confirm the thermal progression and equipment matrix.** Use one research chain, independent of mechanical equipment research: Refrigeration Mk1 (Py1, 5x), Mk2 (logistic science, 10x), Mk3 (Py2, 20x), then powered Freezing (Py3, complete preservation when sufficiently cold). These are initial balance targets, not measured final values. For non-Py and partial-Py installations choose equivalent science prerequisites after checking the final modded technology tree. Start with refrigerated variants of the currently supported chests, logistic chests, wagons and inserters (add the missing ordinary yellow inserter; stack only with Space Age). Include refrigerated warehouses where an appropriate base warehouse exists. Keep deep freezing initially limited to the existing warehouse and supported Space Age storage roles; do not add freezing inserters or wagons without a gameplay case. Keep ordinary capacities, reach, speed and other mechanical characteristics appropriate to the actual counterpart.
 - [ ] **2. Design and validate recipes.** Each Mk1 build uses the ordinary equipment plus suitably sized cooling/insulation components; Mk2 and Mk3 consume the preceding variant plus upgraded components, not another ordinary machine. Use a small common set of components only where it simplifies the recipes. Do not require a complete refrigerator for an inserter arm. Derive Py and PyHard prerequisites and component quantities from the final ingredient unlocks and relative equipment costs, including standalone PyIndustry, other supported configurations and Tiberium compatibility. Verify that every required ingredient can be produced at the intended tier. Research enables production; it never silently upgrades built equipment.
+
+### Initial Full Py / PyHardMode design (prototype audit complete)
+
+The pinned Factorio 2.1.25 CI runs for both packs agree on the following mechanical unlocks. These are the ordinary equipment's own research gates; the actual refrigerated variant requires the later of this gate and its thermal tier.
+
+| Equipment | Ordinary unlock | Cooling units per tier |
+|---|---|---:|
+| Yellow inserter | Automation (logistics) | 1 |
+| Long-handed inserter | Py1 (rubber) | 1 |
+| Fast inserter | Logistic science | 1 |
+| Bulk inserter | Py2 | 2 |
+| Steel chest | Automation (steel-processing) | 4 |
+| Passive provider / requester / buffer chest | Logistic science | 4 each |
+| Cargo wagon | Py1 (railway) | 8 |
+| Py basic warehouse | Py1 (py-warehouse-research) | 24 |
+
+This gives ten mechanical counterparts and thirty refrigerated variants in full Py. No freezing variant for inserters or wagons initially. Space Age stack inserters and cargo storage remain optional, and non-Py/partial-Py science and ingredient equivalents must be validated in the prototype batch.
+
+**Starting recipe costs (provisional gameplay balance):** craft four cooling units per batch. Mk1 adds its units to the ordinary equipment; Mk2 and Mk3 each consume one previous-tier machine plus the corresponding number of units of the new tier. No second ordinary machine is consumed.
+
+| Cooling unit batch (4 output) | Initial ingredients | Thermal science |
+|---|---|---|
+| Mk1 | 1 engine-unit, 2 electronic-circuit, 10 plastic-bar | Py1 |
+| Mk2 | 1 pump, 4 rubber, 2 niobium-plate | Logistic science |
+| Mk3 | 1 electric-engine-unit, 1 advanced-circuit, 4 niobium-plate | Py2 |
+
+Mk1 preserves the current refrigerator's cooling ingredient cost, while an inserter needs a quarter of that bundle instead of a whole chest. Bulk inserters handle larger stacks, wagons carry moving equipment, and warehouses have a much greater volume. The actual Full Py / PyHardMode capacities are 48/20 slots for steel and logistic chests, 20/20 for wagons and 450/120 for basic warehouses. Fixed equipment-family costs avoid making PyHard machines cheaper solely because their inherited capacity is lower; tune after gameplay tests.
+
+**Freezing warehouse starting recipe:** one Mk3 refrigerated warehouse plus 2 heat-exchanger, 2 processing-unit and 4 electric-engine-unit. Reserve powered deep freezing for Py3; use the existing warehouse energy system until the thermal-buffer work. This is an initial upgrade cost, not a final balance promise.
+
+The final prototype dump confirms all selected inputs have research unlocks at or before their proposed tiers: engine-unit/electronic-circuit/plastic-bar/pump at automation, rubber at Py1, niobium at logistic, electric-engine-unit/advanced-circuit/heat-exchanger at Py2, and processing-unit at Py3. The actual Py cryocooler, cryostat and fan are production-science items, so do not use them to gate Py3 freezing. The audit asserts these equipment and material research bounds in both pinned packs. Nominal research gates do not prove the complete production chain or final generated recipe balance; test emitted recipes and explicit component prerequisites in the next batch. Keep this design as a starting point, not a reason to introduce further intermediates.
+
 - [ ] **3. Implement one data-driven variant definition.** Use a small shared Lua definition table (ordinary entity/item/recipe, supported thermal tiers, variant IDs, recipe costs and preservation kind/rate key). Generate the new item, entity, recipe, tier technology, distinct Mk icons and valid same-equipment upgrade paths in the data stage. Apply final prototype capacity/compatibility adjustments after other mods, as the existing Py compatibility code does. Keep explicit entries for supported equipment; do not generate a cross-product of every modded logistics prototype. Reuse textures and tier badges/tints instead of duplicating artwork. Ensure all generated recipes and entities have localised names and descriptions.
 - [ ] **4. Implement conditional unlocks without tick work.** A variant is craftable only when its required thermal technology AND its ordinary equipment recipe are unlocked; include any additional ingredient prerequisites that would otherwise gate production. Synchronise only the small supported-variant list for the affected force when research finishes/reverses, technology effects reset, forces are created/merged/reset, or mod configuration changes; initialise at new game creation. Use the actual final recipe state rather than guessing Py technology names. Treat an absent optional prototype as unsupported. Update Factoriopedia/research descriptions and verify both research orders, late equipment unlocks, multiplayer force isolation, and vanilla/Space Age behaviour. Replace the old separate equipment-specific preservation research without losing earned progress.
 - [ ] **5. Extend the existing scheduler/executor, not the tick architecture.** Resolve each entity's thermal tier once on registration from the shared descriptor map; store its rate key/effective tier on the existing scheduler entry. Fixed-rate variants reuse the existing elapsed-tick recovery and stack signatures; do not add per-tier queues, per-item jobs, per-tick prototype lookups, or extra entities for passive refrigeration. Keep the existing slot budget, adaptive intervals, count probes, warehouse chunking, and conservative changed-stack handling. Use tier rate settings (defaults 5/10/20) if retaining runtime configurability; reuse the existing tick-boundary rate history for setting changes and keep the constant-rate path cheap. Do not let tier count multiply work per placed entity. Resolve Space Age preservation per connected bay/range, cache quality-adjusted capacity and layout, and do not preserve ordinary hub slots or assume the whole hub has one rate if mixed thermal tiers are ever supported.
