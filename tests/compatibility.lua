@@ -42,3 +42,16 @@ test("the refrigeration mod loads in the selected game configuration", function(
             "The base-game-only test configuration unexpectedly loaded Space Age content")
     end
 end)
+
+test("default preservation rates match the equipment balance", function()
+    for name, expected in pairs{
+        ["fridge-freeze-rate"] = 5,
+        ["fridge-wagon-freeze-rate"] = 10,
+        ["fridge-inserter-freeze-rate"] = 20,
+        ["fridge-warehouse-freeze-rate"] = 0,
+        ["fridge-platform-freeze-rate"] = 0,
+    } do
+        local setting = assert(prototypes.mod_setting[name], "Missing setting: " .. name)
+        assert(setting.default_value == expected, "Unexpected default: " .. name)
+    end
+end)

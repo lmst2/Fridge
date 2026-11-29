@@ -8,7 +8,7 @@ Refrigeration and preservation logistics for spoilable items in Factorio. The mo
 
 ## Features
 
-- **Refrigerators** — slow spoilage in ordinary storage. The default preservation rate is 20 times slower than normal.
+- **Refrigerators** — slow spoilage in ordinary storage. By default, items spoil at one fifth of the normal rate.
 - **Logistic refrigerators** — passive-provider, requester, and buffer variants.
 - **Freezing warehouse** — large, powered storage with its own configurable preservation rate. It preserves items only while its power system is operating.
 - **Preservation wagon** — a cargo wagon that slows spoilage during rail transport.
@@ -20,13 +20,13 @@ Refrigeration and preservation logistics for spoilable items in Factorio. The mo
 
 Each equipment category has an independent preservation-rate setting:
 
-- **Refrigerators and logistic refrigerators:** default 20.
-- **Preservation wagons:** default 20.
+- **Refrigerators and logistic refrigerators:** default 5.
+- **Preservation wagons:** default 10.
 - **Preservation inserters:** default 20.
 - **Freezing warehouses:** default 0, but preservation only operates while the warehouse has power.
 - **Space Age storage:** default 0, applied only to bonus slots allocated to this mod's freezing bays.
 
-The scale is consistent across all five settings: **0** stops spoilage completely, **1** gives normal spoilage, and **2–100** slows spoilage by that factor. A setting change affects only its own equipment category. Existing saves migrate the previous shared refrigerator rate to the new wagon and inserter settings.
+The scale is consistent across all five settings: **0** stops spoilage completely, **1** gives normal spoilage, and **2–100** slows spoilage by that factor. A setting change affects only its own equipment category. The new defaults apply when starting a game with default settings; configured rates are not forcibly reset. Saves upgrading from the legacy shared-rate version migrate their previous refrigerator rate to the new wagon and inserter settings.
 
 Space Age freezing bays preserve only their allocated quality-adjusted ranges. Connected ordinary cargo bays advance the allocation, so freezing bays separated by ordinary bays retain distinct, non-consecutive ranges. The hub's native inventory and ranges allocated to ordinary bays are not preserved.
 
@@ -43,8 +43,8 @@ Settings are available in Factorio's Mod settings. Capacity settings may be hidd
 | Small Fridge Capacity | 24 slots | Capacity of the refrigerator and its logistic variants. |
 | Large Fridge Capacity | 200 slots | Capacity of the freezing warehouse. |
 | Space Freezing Warehouse Bonus Capacity | 20 slots | Additional platform-hub slots supplied by a freezing cargo bay. |
-| Refrigerator Preservation Rate | 20 | Spoilage slowdown for refrigerators and logistic refrigerators. 0 stops spoilage; 1 is normal; 2–100 slow spoilage by that factor. |
-| Preservation Wagon Rate | 20 | Spoilage slowdown inside preservation wagons. Same 0–100 scale. |
+| Refrigerator Preservation Rate | 5 | Spoilage slowdown for refrigerators and logistic refrigerators. 0 stops spoilage; 1 is normal; 2–100 slow spoilage by that factor. |
+| Preservation Wagon Rate | 10 | Spoilage slowdown inside preservation wagons. Same 0–100 scale. |
 | Preservation Inserter Rate | 20 | Spoilage slowdown for items held by preservation inserters. Same 0–100 scale. |
 | Freezing Warehouse Rate | 0 | Spoilage rate inside powered freezing warehouses. Unpowered warehouses do not preserve items. |
 | Space Age Storage Rate | 0 | Spoilage rate in bonus slots allocated to this mod's freezing bays. |
@@ -63,7 +63,7 @@ Large Factory Optimisation is off by default. Enabling it can reduce processing 
 - **Space Age:** optional. Adds the freezing cargo bay and, when the required prototype is available, the freezing unloading bay.
 - **PyIndustry:** supported without PyAlienLife. When PyIndustry is installed, the freezing warehouse inherits the capacity of `py-warehouse-basic`.
 - **PyAlienLife and PyPostProcessing:** when both are installed, refrigerator and logistic refrigerator capacities follow the corresponding vanilla chest prototypes after other mods (including PyHardMode) have modified them. The preservation wagon follows the vanilla cargo wagon capacity. PyIndustry warehouse capacity inheritance applies independently when PyIndustry is also installed.
-- **Full Pyanodons / PyHardMode:** progression follows the final Py science tree: basic refrigerators, preservation wagons and long-handed inserters at Py1; logistic refrigerators and fast inserters at logistic science; bulk inserters at Py2; powered freezing warehouses at Py3. The early recipes avoid nuclear fuel and higher-tier circuits; logistic refrigerators upgrade the corresponding ordinary chests. Existing inserter research is carried over to the split technologies when their new prerequisites are already researched. Preservation rates, power mechanics and capacities are unchanged. Partial Py installations retain their existing progression.
+- **Full Pyanodons / PyHardMode:** progression follows the final Py science tree: basic refrigerators, preservation wagons and long-handed inserters at Py1; logistic refrigerators and fast inserters at logistic science; bulk inserters at Py2; powered freezing warehouses at Py3. The early recipes avoid nuclear fuel and higher-tier circuits; logistic refrigerators upgrade the corresponding ordinary chests. Existing inserter research is carried over to the split technologies when their new prerequisites are already researched. Power mechanics and capacities are unchanged. Partial Py installations retain their existing progression. For Py's optional decay mechanics, enable PyAE's `py-enable-decay` startup setting.
 - **Factorio-Tiberium:** optional. Outside the full Py progression, when its fuel-cell prototype is available, the refrigerator recipe uses the Tiberium fuel cell instead of the uranium fuel cell.
 
 The mod includes migrations for saves coming from Cold Chain Rework and for the preservation-inserter rename. Back up saves before changing between related mods or making a major mod change.

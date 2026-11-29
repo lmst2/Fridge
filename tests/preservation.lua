@@ -14,8 +14,8 @@ local scheduler = require("script.scheduler")
 
 local SPOILABLE_ITEM = "yumako"
 local DEFAULT_RATES = {
-    fridge = 20,
-    wagon = 20,
+    fridge = 5,
+    wagon = 10,
     inserter = 20,
     warehouse = 0,
     platform = 0,
@@ -342,8 +342,8 @@ describe("preservation runtime", function()
                 set_rate("fridge", DEFAULT_RATES.fridge)
                 after_ticks(14, function()
                     local recovered = stack.spoil_tick - baseline
-                    assert(recovered >= 10 and recovered <= 16,
-                        "Expected only the rate-20 portions of the interval to be recovered; got "
+                    assert(recovered >= 10 and recovered <= 14,
+                        "Expected only the rate-5 portions of the interval to be recovered; got "
                             .. recovered .. " ticks")
                 end)
             end)

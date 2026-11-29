@@ -26,6 +26,11 @@ end
 
 local function begin()
     assert(settings.startup["py-enable-decay"].value, "Py decay must be enabled")
+    if rate_index == 1 then
+        assert(config.rates.fridge == 5 and config.rates.wagon == 10
+            and config.rates.inserter == 20 and config.rates.warehouse == 0
+            and config.rates.platform == 0, "Unexpected rates in the fresh Py save")
+    end
     local rate = RATES[rate_index]
     local old_rates = {}
     for key, value in pairs(config.rates) do old_rates[key] = value end

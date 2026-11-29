@@ -25,7 +25,7 @@
 
 - [x] **Support standalone PyIndustry.** PyIndustry can be installed without PyAlienLife. Its warehouse capacity is now inherited independently of the full PyAlienLife/PyPostProcessing chest-capacity compatibility block. A dedicated CI configuration verifies the freezing warehouse matches `py-warehouse-basic` while PyAlienLife is absent.
 - [x] **Align full Py and PyHardMode recipes and technology progression.** Gate preservation equipment at Py1, logistic science, Py2 and Py3 according to its ordinary counterparts and actual ingredient unlocks. Both full-pack CI configurations verify these prerequisites and capacities.
-- [ ] **Review preservation gameplay balance.** Review capacities and preservation rates in the context of Pyanodons; this is separate from the completed recipe and technology progression work.
+- [x] **Review preservation gameplay balance.** Retain inherited capacities and powered freezing mechanics. Decay-enabled Full Py and PyHardMode tests confirm refrigerator slowdown at 1×, 5×, 10× and 20×. Reduce refrigerator and logistic refrigerator defaults to 5× and preservation wagon default to 10×; retain inserters at 20× and full freezing at 0.
 
 ## Repository maintenance
 
