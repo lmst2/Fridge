@@ -162,19 +162,22 @@ python scripts/update_mod_portal_info.py
 
 ## Releases
 
-The current release target is Factorio 2.1. The **Release Mod** workflow packages the mod, uploads it to the [Factorio Mod Portal](https://mods.factorio.com/mod/pyColdChainLogistics), and creates a matching GitHub release and version tag. Releases are deliberate, not triggered by every merge.
+The current release target is Factorio 2.1. **Prepare Release** calculates the version and changelog; **Release Mod** packages and uploads the mod to the [Factorio Mod Portal](https://mods.factorio.com/mod/pyColdChainLogistics), then creates a matching GitHub release and tag. Releases are deliberate, not triggered by every merge.
 
 ### One-time setup
 
-Create an API key at [factorio.com/profile](https://factorio.com/profile) with the **ModPortal: Upload Mods** permission. Add it as the repository's `FACTORIO_MOD_PORTAL_UPLOAD_API_KEY` secret under **Settings → Secrets and variables → Actions**. This is separate from both the download credentials and the Mod Portal listing edit key.
+- Create an API key at [factorio.com/profile](https://factorio.com/profile) with the **ModPortal: Upload Mods** permission. Add it as the repository's `FACTORIO_MOD_PORTAL_UPLOAD_API_KEY` secret under **Settings → Secrets and variables → Actions**. This is separate from the download credentials and listing edit key.
+- Under **Settings → Actions → General → Workflow permissions**, enable **Allow GitHub Actions to create and approve pull requests**. The preparation workflow uses its restricted GitHub token to open a PR; it does not approve or merge it.
 
 ### Release a version
 
-1. Update `info.json` with the intended version and add its newest entry to `changelog.txt`. Merge the changes into `main` and wait for **Factorio Tests** to pass.
-2. Open **Actions → Release Mod → Run workflow**, select `main`, and enter the same version. Leave **Publish** unchecked to create a preview ZIP and release notes without uploading or tagging anything.
-3. When ready to release, run the workflow with **Publish** checked. It requires passing Factorio Tests on the exact selected main commit, uploads the validated ZIP to the Mod Portal, then creates the GitHub release `v<version>` with the same ZIP and notes from the changelog.
+1. Open **Actions → Prepare Release → Run workflow**, select `main`, and choose **patch**, **minor** or **major**. The workflow checks the published Mod Portal version, calculates the next version, generates a Factorio-format changelog from merged main commits since the previous release, and opens a preparation PR changing `info.json` and `changelog.txt`.
+2. Review the generated PR. If GitHub asks you to **Approve workflows to run**, approve the checks, then merge after they pass. You can edit release notes in the PR if a commit title needs clarification. If opening the PR fails after the branch is pushed, check the Actions permission and open a PR from the existing release branch rather than overwriting it.
+3. Open **Actions → Release Mod → Run workflow** on `main`. Leave **Publish** unchecked to preview the ZIP and release notes; check it to publish. The version is read automatically from `info.json` (an optional version confirmation is available). Publication requires successful Factorio Tests on the exact main commit and creates GitHub release `v<version>` with the same ZIP and changelog notes.
 
-The version and changelog remain authored in the repository; the workflow does not bump the version or edit source files. It rejects mismatched versions, missing changelog entries, older Portal versions and existing releases with a different ZIP. If the Portal upload succeeds but GitHub release creation fails, retry the same commit and version: the identical Portal ZIP is recognised and not uploaded twice. If a GitHub release or tag already exists, inspect it before retrying; the workflow never overwrites it.
+The previous release tag is the changelog boundary. For legacy/manual releases without a tag, preparation uses the commit that introduced the published version in `info.json`. Runtime and localisation changes appear in the generated changelog; documentation, release tooling and test-only changes do not. Commit/PR titles drive the wording and category, so use player-facing titles for gameplay changes. An already-prepared unpublished version is left unchanged: publish it before preparing the next version (including the existing 1.1.0).
+
+The workflow rejects mismatched versions, missing changelog entries, older Portal versions and existing releases with a different ZIP. If the Portal upload succeeds but GitHub release creation fails, retry the same commit and version: the identical Portal ZIP is recognised and not uploaded twice. If a GitHub release or tag already exists, inspect it before retrying; the workflow never overwrites it.
 
 To build a preview locally (Python 3.12 and Git):
 

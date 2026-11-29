@@ -1,0 +1,85 @@
+name: Prepare Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Choose the next version increment"
+        required: true
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+        default: patch
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-manual
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Generate version and changelog
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUMP: ${{ inputs.bump }}
+    steps:
+      - name: Require main
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Release preparation must run from main."
+            exit 1
+          fi
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - run: python -m pip install -r scripts/requirements.txt
+      - name: Generate next release
+        run: python scripts/prepare_release.py "$BUMP"
+      - name: Create release preparation pull request
+        run: |
+          version=$(python -c 'import json; print(json.load(open("info.json"))["version"])')
+          if git diff --quiet -- info.json changelog.txt; then
+            echo "Version $version is already prepared. Use Release Mod to publish it." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="release/v$version"
+          existing=$(gh pr list --head "$branch" --base main --state open --json url --jq '.[0].url // empty')
+          if [ -n "$existing" ]; then
+            echo "Release preparation already exists: $existing" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add info.json changelog.txt
+          git commit -m "Prepare release $version"
+
+          # If a previous attempt pushed the branch but failed to open its PR,
+          # resume only when the branch contains exactly this proposed change.
+          existing_ref=$(git ls-remote --heads origin "refs/heads/$branch")
+          if [ -n "$existing_ref" ]; then
+            git fetch origin "$branch"
+            if [ "$(git rev-parse FETCH_HEAD^{tree})" != "$(git rev-parse HEAD^{tree})" ] ||
+               [ "$(git rev-parse FETCH_HEAD^)" != "$(git rev-parse HEAD^)" ]; then
+              echo "::error::Release branch $branch already exists with different contents; inspect it before retrying."
+              exit 1
+            fi
+          else
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          url=$(gh pr create --base main --head "$branch" --title "Prepare release $version" \
+            --body "Automatically generated version and Factorio changelog. Review the changes, approve the checks and merge before publishing with Release Mod.")
+          echo "Review and merge: $url" >> "$GITHUB_STEP_SUMMARY"

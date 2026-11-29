@@ -2,7 +2,7 @@
 
 ## Release process
 
-- [x] **Build a new automated release process.** The Release Mod workflow validates the version and changelog, builds a reproducible release ZIP, requires passing Factorio Tests on the same main commit, and publishes to the Mod Portal and GitHub only when explicitly requested. The first live upload requires the repository upload API key.
+- [x] **Build a new automated release process.** Prepare Release calculates the next semantic version and changelog from player-facing changes and opens a review PR. Release Mod builds a reproducible ZIP, requires passing Factorio Tests on the exact main commit, and publishes to the Mod Portal and GitHub only when explicitly requested. The first preparation PR requires Actions PR-creation permission; the first live upload requires the repository upload API key.
 
 ## Preservation behaviour
 
