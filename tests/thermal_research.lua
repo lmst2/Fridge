@@ -22,8 +22,13 @@ local function check_matrix(force)
             end
         end
     end
-    local freezer = force.recipes["freezing-py-warehouse-basic"]
-    assert(not freezer or not freezer.enabled, "Staged freezer became craftable")
+    local tech = assert(force.technologies["cold-chain-freezing"])
+    assert(tech.enabled)
+    local freezer = force.recipes["freezing-py-warehouse-basic"] or force.recipes["freezing-warehouse"]
+    local mk3 = force.recipes["refrigerated-py-warehouse-basic-mk3"] or force.recipes["refrigerated-steel-chest-mk3"]
+    assert(freezer and not freezer.hidden)
+    assert(freezer.enabled == (ready and tech.researched and mk3.enabled),
+        "Powered freezer bypassed its technology or equipment gate")
 end
 
 local function set_tech(force, name, researched)
@@ -62,6 +67,7 @@ function research_test.run()
     assert(b.recipes[names[1]].enabled, "Thermal-first order did not unlock")
 
     -- Higher research alone must not bypass the missing preceding tier.
+    set_tech(a, "cold-chain-freezing", true)
     set_tech(a, mk3, true)
     assert(not a.recipes[names[3]].enabled)
     set_tech(a, mk2, true)
@@ -107,6 +113,13 @@ function research_test.run()
                 "Late ordinary unlock did not enable its Mk1: " .. equipment.ordinary)
         end
     end
+
+    local freezer = a.recipes["freezing-py-warehouse-basic"] or a.recipes["freezing-warehouse"]
+    assert(freezer.enabled, "Freezing research and ordinary equipment should enable freezer")
+    set_tech(a, "cold-chain-freezing", false)
+    assert(not freezer.enabled)
+    set_tech(a, "cold-chain-freezing", true)
+    assert(freezer.enabled)
 
     -- Reset and merge are separate lifecycle events; assert the resulting
     -- force's actual recipe state rather than assuming merge semantics.

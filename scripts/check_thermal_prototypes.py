@@ -74,9 +74,9 @@ def check(data, full_py, industry, space_age):
         assert entity["localised_description"] == items[variant]["localised_description"]
         recipe = recipes[variant]
         assert not recipe.get("enabled", True), variant
-        assert recipe.get("hidden", False) == (tier == 4), variant
-        if tier < 4:
-            assert recipe.get("alternative_unlock_methods") == [f"cold-chain-refrigeration-mk{tier}"], variant
+        assert not recipe.get("hidden", False), variant
+        required_tech = f"cold-chain-refrigeration-mk{tier}" if tier < 4 else "cold-chain-freezing"
+        assert recipe.get("alternative_unlock_methods") == [required_tech], variant
         assert quantities(recipe["results"]) == {variant: 1}, variant
         prior = ordinary if tier == 1 else f"refrigerated-{ordinary}-mk{tier-1}"
         inputs = {prior: 1}
@@ -90,6 +90,8 @@ def check(data, full_py, industry, space_age):
         if kind != "cargo-wagon":
             if tier < 3:
                 next_upgrade = f"refrigerated-{ordinary}-mk{tier+1}"
+            elif tier == 3 and ordinary == "py-warehouse-basic":
+                next_upgrade = "freezing-py-warehouse-basic"
         assert entity.get("next_upgrade") == next_upgrade, variant
         if next_upgrade:
             assert entity["fast_replaceable_group"] == data[kind][next_upgrade]["fast_replaceable_group"]
@@ -137,8 +139,8 @@ def check(data, full_py, industry, space_age):
         packs.update(tier_packs)
         tech_name = f"cold-chain-refrigeration-mk{tier}" if tier < 4 else "cold-chain-freezing"
         t = tech[tech_name]
-        assert t.get("hidden", False) == (tier == 4), tech_name
-        assert t.get("enabled", True) == (tier < 4), tech_name
+        assert not t.get("hidden", False), tech_name
+        assert t.get("enabled", True), tech_name
         prior = ancestors(tech_name)
         assert tech_name not in prior and (previous is None or previous in prior), tech_name
         assert science(tech_name) == packs, (tech_name, science(tech_name), packs)
@@ -160,6 +162,20 @@ def check(data, full_py, industry, space_age):
 
     for name in expected:
         assert not unlocks[name], (name, unlocks[name])
+    if not industry:
+        name = "freezing-warehouse"
+        assert items[name]["place_result"] == name
+        assert data["container"][name]["inventory_size"] == data["container"]["preservation-warehouse"]["inventory_size"]
+        assert not recipes[name].get("enabled", True) and not recipes[name].get("hidden", False)
+        assert quantities(recipes[name]["ingredients"]) == {
+            "refrigerated-steel-chest-mk3": 4, "heat-exchanger": 2,
+            "processing-unit": 2, "electric-engine-unit": 4}
+        assert recipes[name]["alternative_unlock_methods"] == ["cold-chain-freezing"]
+        assert not unlocks[name]
+    name = "freezing-py-warehouse-basic" if industry else "freezing-warehouse"
+    proxy = data["roboport"]["cold-chain-power-proxy"]
+    assert proxy["collision_box"] == data["container"][name]["collision_box"]
+    assert proxy["heating_energy"] == data["roboport"]["warehouse-power-proxy"]["heating_energy"] if space_age else True
     print(f"PASS {len(expected)} generated equipment variants, recipes, mechanical fields and upgrade paths.")
 
 

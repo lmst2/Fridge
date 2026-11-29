@@ -259,7 +259,11 @@ local RATE_KEY_BY_KIND = {
     platform = "platform",
 }
 
+local cold = require("script.cold")
+local space_age = script.active_mods["space-age"] ~= nil
+
 local function rate_for(entry)
+    if entry.cold_state then return 0 end -- always maintain slot baselines
     return entry.fixed_rate or config.rates[entry.rate_key or RATE_KEY_BY_KIND[entry.kind]]
 end
 
@@ -359,6 +363,7 @@ end
 -- Rate changes split the interval so a new setting is never applied
 -- retrospectively. Each entry uses its own category's rate.
 local function recovery_for(entry, elapsed, tick)
+    if entry.cold_state then return cold.recovery(entry, elapsed) end
     local from_tick = tick - elapsed
     -- The new thermal tiers have immutable rates, so their visits need not
     -- consult the legacy settings history at all.
@@ -512,7 +517,8 @@ local function contents_of(entry)
         return inv, ranges
     end
 
-    if kind == "warehouse" and entry.proxy.energy <= config.WAREHOUSE_ENERGY then
+    if kind == "warehouse" and not entry.cold_state
+        and entry.proxy.energy <= config.WAREHOUSE_ENERGY then
         return nil  -- unpowered: its contents spoil normally
     end
 
@@ -734,6 +740,21 @@ function executor.check_warehouse_power(tick)
 
         if not (proxy and proxy.valid) then
             index[uid] = nil
+        elseif entry.cold_state then
+            local state = entry.cold_state
+            -- On a freezing planet the native proxy must still be heated.
+            local frozen = space_age and proxy.frozen or false
+            cold.sample(state, proxy.energy, tick, frozen)
+            local degrees = math.floor(state.level * 100)
+            if entry.entity.valid and (degrees ~= state.displayed or frozen ~= state.frozen) then
+                state.displayed, state.frozen = degrees, frozen
+                entry.entity.custom_status = {
+                    diode = degrees == 100 and defines.entity_status_diode.green
+                        or defines.entity_status_diode.yellow,
+                    label = frozen and {"cold-chain.heating-required"}
+                        or {"cold-chain.temperature", -degrees},
+                }
+            end
         else
             local powered = proxy.energy > config.WAREHOUSE_ENERGY
             if entry.powered == nil then

@@ -19,6 +19,7 @@ local scheduler = require("script.scheduler")
 local executor = require("script.executor")
 local thermal = require("script.thermal")
 local unlocks = require("script.thermal-unlocks")
+local cold = require("script.cold")
 
 local floor = math.floor
 
@@ -70,8 +71,7 @@ describe({ "preservation-platform-warehouse",
          { kind = "bay" })
 
 -- Build descriptors once. No equipment/technology lookup occurs on tick.
--- Only passive refrigeration uses these rates; freezing keeps its old
--- warehouse/bay implementation until the powered cold-system batch.
+-- Powered freezing uses a native electrical buffer and integrated recovery.
 for _, equipment in ipairs(thermal.equipment) do
     local inventory
     if equipment.type == "cargo-wagon" then
@@ -88,7 +88,15 @@ for _, equipment in ipairs(thermal.equipment) do
             fixed_rate = spec.rate,
         }
     end
+    if equipment.freezing then
+        TRACKED[thermal.variant_name(equipment, 4)] = {
+            kind = "warehouse", inventory = inventory, cold = true,
+        }
+    end
 end
+TRACKED["freezing-warehouse"] = {
+    kind = "warehouse", inventory = defines.inventory.chest, cold = true,
+}
 
 --- Rebuild one platform entry from the hub's actual connected cargo bays.
 -- The hub API excludes disconnected bays and distinguishes platform hubs from
@@ -209,14 +217,18 @@ local function track(entity)
         return
     end
 
-    local proxy
+    local proxy, cold_state
     if spec.kind == "warehouse" then
         proxy = entity.surface.create_entity {
-            name = config.PROXY_NAME,
+            name = spec.cold and config.COLD_PROXY_NAME or config.PROXY_NAME,
             position = entity.position,
             force = entity.force,
         }
         if not proxy then return end
+        if spec.cold then
+            proxy.energy = 0
+            cold_state = cold.new(proxy.electric_buffer_size, 0, game.tick)
+        end
     end
 
     -- Split a large inventory into one entry per slot range, so no single visit
@@ -235,6 +247,8 @@ local function track(entity)
             entity = entity,
             uid = entity.unit_number,
             proxy = proxy,
+            cold_state = cold_state,
+            cold_seen = cold_state and 0 or nil,
             inventory = spec.inventory,
             from = from,
             to = to < slots and to or slots,
@@ -243,7 +257,7 @@ local function track(entity)
             entry.slot_state = {}
             entry.slot_state_ready = true
         end
-        if spec.kind == "warehouse" and from == 1 then
+        if spec.kind == "warehouse" and not cold_state and from == 1 then
             entry.powered = proxy.energy > config.WAREHOUSE_ENERGY
         end
         scheduler.queue_add(entry)
@@ -371,7 +385,16 @@ local function reset_preservation_timing(tick)
             entry.stack_state = nil
             entry.stack_state_ready = false
         end
-        if entry.kind == "warehouse" then
+        if entry.cold_state then
+            local state = entry.cold_state
+            if entry.from == 1 then
+                state.total, state.tick = 0, tick
+                local proxy = entry.proxy
+                state.level = proxy and proxy.valid
+                    and cold.level(proxy.energy, state.capacity) or 0
+            end
+            entry.cold_seen = 0
+        elseif entry.kind == "warehouse" then
             local proxy = entry.proxy
             entry.powered = proxy and proxy.valid
                 and proxy.energy > config.WAREHOUSE_ENERGY or false
@@ -507,7 +530,7 @@ local function init_entities(reset_timing)
 
     for _, surface in pairs(game.surfaces) do
         -- Proxies are recreated with their warehouses, so clear the old ones.
-        for _, proxy in pairs(surface.find_entities_filtered { name = config.PROXY_NAME }) do
+        for _, proxy in pairs(surface.find_entities_filtered { name = {config.PROXY_NAME, config.COLD_PROXY_NAME} }) do
             proxy.destroy()
         end
         for _, entity in pairs(surface.find_entities_filtered { name = names }) do
@@ -536,8 +559,17 @@ local function init_entities(reset_timing)
                 -- The power proxy was recreated above. Start a new power
                 -- interval rather than crediting time before that proxy existed.
                 entry.last = now
-                entry.powered = entry.proxy and entry.proxy.valid
-                    and entry.proxy.energy > config.WAREHOUSE_ENERGY or false
+                if entry.cold_state then
+                    if entry.from == 1 then
+                        local state = entry.cold_state
+                        state.level = cold.level(entry.proxy.energy, state.capacity)
+                        state.total, state.tick = 0, now
+                    end
+                    entry.cold_seen = 0
+                else
+                    entry.powered = entry.proxy and entry.proxy.valid
+                        and entry.proxy.energy > config.WAREHOUSE_ENERGY or false
+                end
 
             elseif entry.kind == "container" then
                 if reset_timing or not known.slot_state_ready then

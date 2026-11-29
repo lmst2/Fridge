@@ -3,7 +3,7 @@
 -- Keep the legacy 1.1.0 IDs separate: their rates and recipes are unchanged.
 local thermal = {}
 
--- Only these passive tiers are active. The powered freezer stays staged.
+-- Three passive tiers, followed by powered deep freezing.
 thermal.active_tiers = 3
 
 thermal.tiers = {

@@ -147,6 +147,75 @@ local function observe()
     end
 end
 
+-- Verify the actual new freezer's native power profile and the last
+-- inventory chunk on both Full Py and PyHardMode.
+local trial
+local function cold_trial()
+    local surface = game.surfaces.nauvis
+    if not trial then
+        local freezer = create(surface, "freezing-py-warehouse-basic", 60)
+        local pos = freezer.position
+        local proxy = assert(surface.find_entity(config.COLD_PROXY_NAME, pos))
+        local entry = assert(scheduler.entry_for(freezer.unit_number))
+        local inv = freezer.get_inventory(defines.inventory.chest)
+        local keys = scheduler.chunk_keys(freezer.unit_number)
+        assert(#keys > 1 and storage.warehouse_index[freezer.unit_number] == entry.key)
+        for _, key in ipairs(keys) do
+            assert(scheduler.entry_for(key).cold_state == entry.cold_state,
+                "Powered warehouse allocated multiple cold states")
+        end
+        assert(proxy.energy == 0 and entry.cold_state.level == 0)
+        local hard = script.active_mods["pyhardmode"] ~= nil
+        local capacity = hard and 9000000000 or 3000000000
+        local maintenance = hard and 15000000 or 10000000
+        assert(proxy.electric_buffer_size == capacity, "Incorrect native thermal profile")
+        local pole = assert(surface.create_entity{
+            name = "substation", position = {x = pos.x + 5, y = pos.y},
+            force = freezer.force,
+        })
+        local generator = assert(surface.create_entity{
+            name = "electric-energy-interface", position = {x = pos.x + 8, y = pos.y},
+            force = freezer.force,
+        })
+        generator.power_production = 100000000
+        generator.power_usage = 0
+        generator.energy = generator.electric_buffer_size
+        trial = {start = game.tick, freezer = freezer, proxy = proxy, entry = entry,
+            pole = pole, generator = generator, capacity = capacity, maintenance = maintenance,
+            stack = inv[#inv]}
+        return
+    end
+    local t = trial
+    if t.done then return end
+    local elapsed = game.tick - t.start
+    if elapsed == 60 then
+        t.charge = t.proxy.energy
+        assert(math.abs(t.charge - t.maintenance * 2) < t.maintenance * 0.15,
+            "Wrong native charging power: " .. t.charge)
+        assert(t.entry.cold_state.level > 0 and t.entry.cold_state.level < 0.02)
+        t.proxy.energy = t.capacity
+        assert(t.stack.set_stack{name = ITEM_NAMES[1], count = 1})
+        t.stack.spoil_tick = game.tick + REMAINING
+    elseif elapsed == 120 then
+        assert(t.proxy.energy == t.capacity and t.entry.cold_state.level == 1)
+        t.baseline = t.stack.spoil_tick
+        t.generator.destroy()
+    elseif elapsed == 180 then
+        local loss = t.capacity - t.proxy.energy
+        assert(math.abs(loss - t.maintenance) < t.maintenance * 0.15,
+            "Wrong native thermal loss: " .. loss)
+        assert(t.entry.cold_state.level < 1 and t.entry.cold_state.level > 0.99)
+        assert(t.stack.valid_for_read and t.stack.spoil_tick > t.baseline,
+            "Tail chunk stopped preserving immediately on power cut")
+        log(("PY-DECAY COLD PASS: capacity=%g J charge=%g J/s loss=%g J/s temperature=%.3fC"):format(
+            t.capacity, t.charge, loss, -100 * t.entry.cold_state.level))
+        t.freezer.destroy{raise_destroy = true}
+        t.pole.destroy()
+        t.done = true
+    end
+end
+
 script.on_nth_tick(1, function()
+    cold_trial()
     if state then observe() else begin() end
 end)

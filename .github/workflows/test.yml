@@ -249,6 +249,7 @@ jobs:
           factorio --dump-data --mod-directory "$dir/mods" -c "$dir/config.ini"
           python scripts/check_py_progression.py "$dir/script-output/data-raw-dump.json" | tee "$dir/progression-report.txt"
           python scripts/check_thermal_prototypes.py "$dir/script-output/data-raw-dump.json" --full-py | tee -a "$dir/progression-report.txt"
+          python scripts/audit_py_heat.py "$dir/script-output/data-raw-dump.json" | tee -a "$dir/progression-report.txt"
       - name: Create a new Py save
         env:
           PY_CONFIG: ${{ matrix.config }}

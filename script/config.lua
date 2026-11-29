@@ -42,6 +42,7 @@ local config = {
     SKIP_DRIFT = 20,
 
     PROXY_NAME = "warehouse-power-proxy",
+    COLD_PROXY_NAME = "cold-chain-power-proxy",
 }
 
 -- How far ahead of spoiling an entry is brought back. Wide enough to absorb a

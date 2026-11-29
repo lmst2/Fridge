@@ -1,6 +1,6 @@
 -- Generate from final ordinary prototypes, after the existing compatibility
 -- adjustments. Passive tier recipes are unlocked by the runtime; the
--- powered freezing technology/recipe remain staged until cold simulation.
+-- powered freezer uses a native energy proxy.
 local thermal = require("script.thermal")
 local tech = data.raw.technology
 
@@ -87,8 +87,8 @@ end
 local function recipe(name, inputs, amount, localised_name, description, tier)
     return {
         type = "recipe", name = name,
-        enabled = false, hidden = tier > thermal.active_tiers,
-        hidden_in_factoriopedia = tier > thermal.active_tiers,
+        enabled = false, hidden = false,
+        hidden_in_factoriopedia = false,
         ingredients = inputs, results = {ingredient(name, amount)},
         localised_name = localised_name, localised_description = description,
     }
@@ -153,11 +153,14 @@ for tier, spec in ipairs(thermal.tiers) do
             type = "nothing", icons = icons(fridge_icon, tier),
             effect_description = {"cold-chain.conditional-unlock"},
         }
+    else
+        effects[1] = {type = "nothing", icons = icons(fridge_icon, tier),
+            effect_description = {"cold-chain.freezing-unlock"}}
     end
     data:extend({{
         type = "technology", name = spec.id, icons = icons(fridge_icon, tier),
-        enabled = tier <= thermal.active_tiers, hidden = tier > thermal.active_tiers,
-        hidden_in_factoriopedia = tier > thermal.active_tiers,
+        enabled = true, hidden = false,
+        hidden_in_factoriopedia = false,
         prerequisites = required,
         unit = research_unit(tier, required),
         effects = effects,
@@ -192,7 +195,7 @@ for _, equipment in ipairs(thermal.equipment) do
                 prototype.icons = icons(item, tier)
                 prototype.localised_name = localised_name
                 prototype.localised_description = description
-                prototype.hidden_in_factoriopedia = tier > thermal.active_tiers
+                prototype.hidden_in_factoriopedia = false
                 prototype.factoriopedia_alternative = nil
                 prototype.order = (item.order or "") .. "[cold-chain]-" .. tier
             end
@@ -203,7 +206,7 @@ for _, equipment in ipairs(thermal.equipment) do
             -- cannot have next_upgrade in Factorio; use its crafting recipe.
             new_entity.fast_replaceable_group = equipment.type ~= "cargo-wagon"
                 and "cold-chain-" .. ordinary or nil
-            new_entity.next_upgrade = equipment.type ~= "cargo-wagon" and tier < thermal.active_tiers
+            new_entity.next_upgrade = equipment.type ~= "cargo-wagon" and tier < last_tier
                 and thermal.variant_name(equipment, tier + 1) or nil
             if equipment.type == "cargo-wagon" then
                 new_entity.color = tints[tier]
@@ -227,7 +230,7 @@ for _, equipment in ipairs(thermal.equipment) do
                 inputs[#inputs + 1] = ingredient("electric-engine-unit", 4)
             end
             local variant_recipe = recipe(name, inputs, 1, localised_name, description, tier)
-            if tier <= thermal.active_tiers then
+            do
                 -- Factoriopedia explains the research gate without adding a
                 -- static unlock effect (which would bypass the other gate).
                 variant_recipe.alternative_unlock_methods = {spec.id}
@@ -237,3 +240,53 @@ for _, equipment in ipairs(thermal.equipment) do
         end
     end
 end
+
+-- Outside PyIndustry there is no ordinary warehouse or Mk3 warehouse to
+-- upgrade. Make a separate, equivalent deep freezer without changing the
+-- old warehouse or requiring its legacy research.
+if not data.raw.container["freezing-py-warehouse-basic"] then
+    local source = data.raw.container["preservation-warehouse"]
+    local source_item = data.raw.item["preservation-warehouse"]
+    local name = "freezing-warehouse"
+    local entity, item = table.deepcopy(source), table.deepcopy(source_item)
+    for _, p in ipairs({entity, item}) do
+        p.name, p.icon = name, nil
+        p.icons = icons(source_item, 4)
+        p.localised_name = {"cold-chain.freezing-warehouse"}
+        p.localised_description = {"cold-chain.freezing-description"}
+        p.hidden_in_factoriopedia = false
+    end
+    entity.minable.result = name
+    entity.placeable_by = {item = name, count = 1}
+    entity.next_upgrade, entity.fast_replaceable_group = nil, nil
+    tint_graphics(entity.picture, tints[4])
+    item.place_result = name
+    local r = recipe(name, {
+        ingredient("refrigerated-steel-chest-mk3", 4),
+        ingredient("heat-exchanger", 2), ingredient("processing-unit", 2),
+        ingredient("electric-engine-unit", 4),
+    }, 1, entity.localised_name, entity.localised_description, 4)
+    r.alternative_unlock_methods = {thermal.tiers[4].id}
+    r.localised_description = {"cold-chain.conditional-recipe", entity.localised_description}
+    data:extend({entity, item, r})
+end
+
+-- Give the new freezer a distinct native power entity, while the legacy
+-- warehouse (and platform bays) retain their old behavior and settings.
+local proxy = table.deepcopy(data.raw.roboport["warehouse-power-proxy"])
+proxy.name = "cold-chain-power-proxy"
+local freezer = data.raw.container["freezing-py-warehouse-basic"]
+    or data.raw.container["freezing-warehouse"]
+proxy.collision_box = table.deepcopy(freezer.collision_box)
+if mods["pyhardmode"] then
+    -- PyHard heat consumers have much larger thermal inertia than their
+    -- ordinary Py counterparts. Keep the existing settings as the baseline:
+    -- triple capacity and increase maintenance by 50%, doubling both times.
+    local watts = settings.startup["fridge-power-consumption"].value * 1.5
+    local capacity = settings.startup["fridge-power-capacity"].value * 3
+    proxy.energy_usage = watts .. "MW"
+    proxy.energy_source.input_flow_limit = (watts * 3) .. "MW"
+    proxy.energy_source.buffer_capacity = capacity .. "MJ"
+    proxy.recharge_minimum = (capacity * 0.05) .. "MJ"
+end
+data:extend({proxy})

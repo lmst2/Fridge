@@ -11,6 +11,7 @@
 local config = require("script.config")
 local executor = require("script.executor")
 local scheduler = require("script.scheduler")
+local cold = require("script.cold")
 
 local SPOILABLE_ITEM = "yumako"
 local DEFAULT_RATES = {
@@ -265,6 +266,78 @@ describe("preservation runtime", function()
         reset_rates()
         config.skip_unchanged = false
         executor.reset_rate_history(game.tick)
+    end)
+
+    test("cold history integrates intermediate temperature changes conservatively", function()
+        local state = cold.new(100, 0, 0)
+        local a = {cold_state = state, cold_seen = 0}
+        local b = {cold_state = state, cold_seen = 0}
+        cold.sample(state, 100, 1)
+        assert(cold.recovery(a, 1) == 0, "Cooling credited an earlier warm tick")
+        for tick = 2, 6 do cold.sample(state, 100, tick) end
+        cold.sample(state, 0, 7)
+        cold.sample(state, 100, 8)
+        assert(cold.recovery(a, 7) == 5, "Intermediate outage was lost")
+        assert(cold.recovery(b, 8) == 5, "Independent chunk baseline was lost")
+        cold.sample(state, 50, 9)
+        cold.sample(state, 50, 10)
+        assert(cold.recovery(a, 2) == 1 and cold.recovery(b, 2) == 1)
+        cold.sample(state, 100, 20)
+        assert(cold.recovery(a, 10) == 0, "Unobserved interval gained preservation")
+        cold.sample(state, 100, 21, true)
+        assert(cold.recovery(a, 1) == 0 and state.level == 0, "Unheated proxy preserved items")
+    end)
+
+    test("native warehouse buffer charges and discharges without script-written energy", function()
+        local warehouse = create_entity("freezing-warehouse")
+        local proxy = assert(warehouse.surface.find_entity(config.COLD_PROXY_NAME, warehouse.position))
+        register_fixture(proxy)
+        local entry = assert(scheduler.entry_for(warehouse.unit_number))
+        local state = assert(entry.cold_state)
+        for _, key in ipairs(scheduler.chunk_keys(warehouse.unit_number)) do
+            assert(scheduler.entry_for(key).cold_state == state, "Inventory chunks do not share cold state")
+        end
+        assert(proxy.energy == 0 and state.level == 0, "New freezers must start warm")
+        local p, surface = warehouse.position, warehouse.surface
+        local pole = surface.create_entity {
+            name = "substation", position = {x = p.x + 5, y = p.y},
+            force = warehouse.force,
+        }
+        assert(pole, "Could not place power test substation")
+        register_fixture(pole)
+        local generator = surface.create_entity {
+            name = "electric-energy-interface", position = {x = p.x + 8, y = p.y},
+            force = warehouse.force,
+        }
+        assert(generator, "Could not create power test source")
+        register_fixture(generator)
+        generator.power_production = 100000000
+        generator.power_usage = 0
+        generator.energy = generator.electric_buffer_size
+        proxy.energy = 0
+
+        after_ticks(60, function()
+            local charge = proxy.energy
+            assert(math.abs(charge - 20000000) < 1000000, "Unexpected native charge: " .. charge)
+            assert(state.level > 0 and state.level < 0.01, "Native cold state did not follow energy")
+            proxy.energy = proxy.electric_buffer_size
+            local inv = warehouse.get_inventory(defines.inventory.chest)
+            local stack = add_spoilable_at(inv, #inv)
+            after_ticks(60, function()
+                local full = proxy.energy
+                assert(full == proxy.electric_buffer_size, "Powered buffer did not stay full")
+                assert(state.level == 1, "Full charge is not full preservation")
+                local baseline = stack.spoil_tick
+                generator.destroy()
+                after_ticks(60, function()
+                    local loss = full - proxy.energy
+                    log(("COLD-NATIVE charge-J/s=%g full-J=%g loss-J/s=%g"):format(charge, full, loss))
+                    assert(math.abs(loss - 10000000) < 1000000, "Unexpected discharge rate")
+                    assert(state.level < 1 and state.level > 0.99, "Cold did not decay gradually")
+                    assert(stack.spoil_tick > baseline, "Outage discarded residual cold")
+                end)
+            end)
+        end)
     end)
 
     test("a refrigerator slows spoilage after its first inventory baseline", function()
