@@ -1,5 +1,14 @@
 # TODO
 
+## Next gameplay update — complete refrigerated storage coverage
+
+Player testing on an established PyHardMode save found missing equipment after Refrigeration Mk1 research.
+
+- [ ] **Complete ordinary logistic chest coverage.** Add Storage (`storage-chest`) and Active provider (`active-provider-chest`) chests to the explicit supported-equipment table for Mk1–Mk3. Use the same four cooling units per tier as the existing logistic chests; require both the ordinary chest recipe and the corresponding refrigeration research.
+- [ ] **Add the missing basic PyIndustry storage sizes.** Generate Mk1–Mk3 refrigerated Shed (`py-shed-basic`), Storehouse (`py-storehouse-basic`) and Deposit (`py-deposit-basic`) variants alongside the existing Warehouse. Determine the cooling-unit costs from the final loaded equipment size/capacity and recipe cost; do not assume all four sizes cost the same. Preserve inherited inventory capacities, quality, and mechanical properties in standalone PyIndustry, Full Py and PyHardMode. Reuse the existing data-driven prototype generation, tier badges/tints, conditional unlocks, and inventory scheduler/chunking; do not add a new runtime tick path.
+- [ ] **Audit the PyIndustry logistic storage counterparts.** Upstream PyIndustry defines passive provider, active provider, storage, requester and buffer versions of sheds, storehouses, warehouses and deposits. None currently appear in the refrigeration equipment table. Check actual unlocks, logistics behavior, capacity, and costs and determine appropriate Mk1–Mk3 coverage; do not silently add deep-freezing variants as part of this work.
+- [ ] **Validate the expanded storage matrix before release.** Test both research orders and already-researched Mk tiers on existing saves; verify inherited logistics roles/requests, capacity and quality, recipes, generated icons, actual spoilage recovery including large-inventory tail chunks, and scheduling workload. Update the README and tracked Mod Portal information to match the implemented equipment coverage. Keep powered Freezing separate from Mk1–Mk3 and preserve all existing equipment and research.
+
 ## Next release — refrigeration progression and cold storage
 
 **Baseline:** 1.1.0. Implement the following in order; do not start by rewriting the preservation scheduler. Release the redesign only after balance, compatibility, performance and migration checks pass.
