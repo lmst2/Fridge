@@ -68,6 +68,19 @@ jobs:
           FACTORIO_USERNAME: ${{ secrets.FACTORIO_USERNAME }}
           FACTORIO_TOKEN: ${{ secrets.FACTORIO_TOKEN }}
 
+      - name: Check generated thermal prototypes
+        run: |
+          for config in factorio-test-data-dir factorio-test-no-space-age-data-dir factorio-test-pyindustry-data-dir; do
+            factorio --dump-data --mod-directory "$PWD/$config/mods" -c "$PWD/$config/config.ini"
+            args=()
+            case "$config" in
+              factorio-test-data-dir) args+=(--space-age) ;;
+              factorio-test-pyindustry-data-dir) args+=(--industry) ;;
+            esac
+            python scripts/check_thermal_prototypes.py "$config/script-output/data-raw-dump.json" "${args[@]}"
+            rm "$config/script-output/data-raw-dump.json"
+          done
+
       - name: Publish test summary
         if: always()
         run: |
@@ -235,6 +248,7 @@ jobs:
           PY
           factorio --dump-data --mod-directory "$dir/mods" -c "$dir/config.ini"
           python scripts/check_py_progression.py "$dir/script-output/data-raw-dump.json" | tee "$dir/progression-report.txt"
+          python scripts/check_thermal_prototypes.py "$dir/script-output/data-raw-dump.json" --full-py | tee -a "$dir/progression-report.txt"
       - name: Create a new Py save
         env:
           PY_CONFIG: ${{ matrix.config }}

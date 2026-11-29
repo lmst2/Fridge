@@ -1,0 +1,172 @@
+"""Check the generated thermal prototypes against actual loaded Factorio data."""
+
+import argparse
+import json
+from collections import defaultdict
+from pathlib import Path
+
+EQUIPMENT = {
+    "inserter": ("inserter", 1),
+    "long-handed-inserter": ("inserter", 1),
+    "fast-inserter": ("inserter", 1),
+    "bulk-inserter": ("inserter", 2),
+    "steel-chest": ("container", 4),
+    "passive-provider-chest": ("logistic-container", 4),
+    "requester-chest": ("logistic-container", 4),
+    "buffer-chest": ("logistic-container", 4),
+    "cargo-wagon": ("cargo-wagon", 8),
+}
+
+PY_PACKS = [
+    ["automation-science-pack", "py-science-pack-1"],
+    ["logistic-science-pack"], ["py-science-pack-2"],
+    ["chemical-science-pack", "py-science-pack-3"],
+]
+BASE_PACKS = [
+    ["automation-science-pack", "logistic-science-pack"],
+    ["chemical-science-pack"], ["production-science-pack"],
+    ["utility-science-pack"],
+]
+MECHANICAL_FIELDS = (
+    "collision_box", "collision_mask", "selection_box", "inventory_size",
+    "logistic_mode", "trash_inventory_size", "rotation_speed", "extension_speed",
+    "energy_per_movement", "energy_per_rotation", "energy_source",
+    "pickup_position", "insert_position", "stack_size_bonus",
+    "max_health", "heating_energy", "surface_conditions",
+)
+
+
+def quantities(entries):
+    return {e["name"]: e["amount"] for e in entries}
+
+
+def check(data, full_py, industry, space_age):
+    recipes, tech = data["recipe"], data["technology"]
+    items = {**data["item"], **data.get("item-with-entity-data", {})}
+    equipment = dict(EQUIPMENT)
+    if industry:
+        equipment["py-warehouse-basic"] = ("container", 24)
+    if space_age:
+        equipment["stack-inserter"] = ("inserter", 4)
+
+    expected = {}
+    for ordinary, (kind, units) in equipment.items():
+        for tier in range(1, 4):
+            expected[f"refrigerated-{ordinary}-mk{tier}"] = (ordinary, kind, units, tier)
+        if ordinary == "py-warehouse-basic":
+            expected["freezing-py-warehouse-basic"] = (ordinary, kind, units, 4)
+
+    actual = {n for n in items if n.startswith("refrigerated-") and
+              n.endswith(("-mk1", "-mk2", "-mk3"))}
+    if "freezing-py-warehouse-basic" in items:
+        actual.add("freezing-py-warehouse-basic")
+    assert actual == set(expected), (actual - set(expected), set(expected) - actual)
+
+    for variant, (ordinary, kind, units, tier) in expected.items():
+        base, entity = data[kind][ordinary], data[kind][variant]
+        assert all(base.get(k) == entity.get(k) for k in MECHANICAL_FIELDS), (
+            variant, [k for k in MECHANICAL_FIELDS if base.get(k) != entity.get(k)])
+        assert entity["minable"]["result"] == variant, variant
+        assert items[variant]["place_result"] == variant, variant
+        assert items[variant]["stack_size"] == items[ordinary]["stack_size"], variant
+        assert items[variant]["icons"][-1]["icon"].endswith(f"thermal-mk{tier}.png")
+        assert entity["localised_name"] == items[variant]["localised_name"]
+        assert entity["localised_description"] == items[variant]["localised_description"]
+        recipe = recipes[variant]
+        assert not recipe.get("enabled", True) and recipe["hidden"], variant
+        assert quantities(recipe["results"]) == {variant: 1}, variant
+        prior = ordinary if tier == 1 else f"refrigerated-{ordinary}-mk{tier-1}"
+        inputs = {prior: 1}
+        if tier < 4:
+            inputs[f"cold-chain-cooling-unit-mk{tier}"] = units
+        else:
+            inputs.update({"heat-exchanger": 2, "processing-unit": 2,
+                           "electric-engine-unit": 4})
+        assert quantities(recipe["ingredients"]) == inputs, variant
+        next_upgrade = None
+        if kind != "cargo-wagon":
+            if tier < 3:
+                next_upgrade = f"refrigerated-{ordinary}-mk{tier+1}"
+            elif ordinary == "py-warehouse-basic" and tier == 3:
+                next_upgrade = "freezing-py-warehouse-basic"
+        assert entity.get("next_upgrade") == next_upgrade, variant
+        if next_upgrade:
+            assert entity["fast_replaceable_group"] == data[kind][next_upgrade]["fast_replaceable_group"]
+
+    # Each tier's research must grant access to its actual manufacturing
+    # materials, and the equipment recipes must have no static unlocks yet.
+    unlocks, producers = defaultdict(set), defaultdict(set)
+    for name, t in tech.items():
+        for effect in t.get("effects", []):
+            if effect["type"] == "unlock-recipe":
+                unlocks[effect["recipe"]].add(name)
+    for name, r in recipes.items():
+        if r.get("hidden", False):
+            continue
+        for result in r.get("results", []):
+            if result.get("type", "item") == "item":
+                producers[result["name"]].add(name)
+
+    def ancestors(name):
+        pending, seen = list(tech[name].get("prerequisites", [])), set()
+        while pending:
+            p = pending.pop()
+            if p not in seen:
+                seen.add(p)
+                pending.extend(tech[p].get("prerequisites", []))
+        return seen
+
+    def science(name):
+        return {i[0] for i in tech[name].get("unit", {}).get("ingredients", [])}
+
+    def unlocked_ingredient(ingredient, prior_tech):
+        return any(recipes[r].get("enabled", True) or unlocks[r] & prior_tech
+                   for r in producers[ingredient])
+
+    components = [
+        {"engine-unit": 1, "electronic-circuit": 2, "plastic-bar": 10},
+        {"pump": 1, "rubber": 4, "niobium-plate": 2} if full_py else
+        {"pump": 1, "plastic-bar": 4, "battery": 2},
+        {"electric-engine-unit": 1, "advanced-circuit": 1, "niobium-plate": 4}
+        if full_py else
+        {"electric-engine-unit": 1, "advanced-circuit": 1, "low-density-structure": 4},
+    ]
+    packs, previous = set(), None
+    for tier, tier_packs in enumerate(PY_PACKS if full_py else BASE_PACKS, 1):
+        packs.update(tier_packs)
+        tech_name = f"cold-chain-refrigeration-mk{tier}" if tier < 4 else "cold-chain-freezing"
+        t = tech[tech_name]
+        assert t["hidden"] and not t.get("enabled", True), tech_name
+        prior = ancestors(tech_name)
+        assert tech_name not in prior and (previous is None or previous in prior), tech_name
+        assert science(tech_name) == packs, (tech_name, science(tech_name), packs)
+        assert all(science(p) <= packs for p in prior), tech_name
+        if tier < 4:
+            unit = f"cold-chain-cooling-unit-mk{tier}"
+            r = recipes[unit]
+            assert not r.get("enabled", True) and r["hidden"]
+            assert quantities(r["results"]) == {unit: 4}
+            assert quantities(r["ingredients"]) == components[tier-1]
+            assert unlocks[unit] == {tech_name}, (unit, unlocks[unit])
+            for item in components[tier-1]:
+                assert unlocked_ingredient(item, prior), (tech_name, item)
+        else:
+            for item in ("heat-exchanger", "processing-unit", "electric-engine-unit"):
+                assert unlocked_ingredient(item, prior), (tech_name, item)
+        print(f"PASS {tech_name}: {', '.join(sorted(packs))}")
+        previous = tech_name
+
+    for name in expected:
+        assert not unlocks[name], (name, unlocks[name])
+    print(f"PASS {len(expected)} generated equipment variants, recipes, mechanical fields and upgrade paths.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(__doc__)
+    parser.add_argument("data", type=Path)
+    parser.add_argument("--full-py", action="store_true")
+    parser.add_argument("--industry", action="store_true")
+    parser.add_argument("--space-age", action="store_true")
+    args = parser.parse_args()
+    check(json.loads(args.data.read_text(encoding="utf-8")),
+          args.full_py, args.industry or args.full_py, args.space_age)

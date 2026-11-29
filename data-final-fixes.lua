@@ -45,57 +45,58 @@ if mods["pyindustry"] then
     )
 end
 
-if not (mods["pyalienlife"] and mods["pypostprocessing"]) then
-    return
-end
-
--- Basic refrigerator: match the steel chest.
-inherit_capacity(
-    "container", "refrigerater",
-    "container", "steel-chest"
-)
-
--- Logistic refrigerators: match their equivalent chests.
-inherit_capacity(
-    "logistic-container", "logistic-refrigerater-passive-provider",
-    "logistic-container", "passive-provider-chest"
-)
-
-inherit_capacity(
-    "logistic-container", "logistic-refrigerater-requester",
-    "logistic-container", "requester-chest"
-)
-
-inherit_capacity(
-    "logistic-container", "logistic-refrigerater-buffer",
-    "logistic-container", "buffer-chest"
-)
-
--- Preservation wagon: match the normal cargo wagon.
-inherit_capacity(
-    "cargo-wagon", "preservation-wagon",
-    "cargo-wagon", "cargo-wagon"
-)
-
--- Space platform storage uses inventory_size_bonus instead.
--- These prototypes are only created with Space Age.
-if mods["space-age"] then
+if mods["pyalienlife"] and mods["pypostprocessing"] then
+    -- Basic refrigerator: match the steel chest.
     inherit_capacity(
-        "cargo-bay", "preservation-platform-warehouse",
-        "cargo-bay", "cargo-bay",
-        "inventory_size_bonus"
+        "container", "refrigerater",
+        "container", "steel-chest"
     )
 
-    -- The unloading bay is optional in the upstream mod.
-    local bays = data.raw["cargo-bay"]
+    -- Logistic refrigerators: match their equivalent chests.
+    inherit_capacity(
+        "logistic-container", "logistic-refrigerater-passive-provider",
+        "logistic-container", "passive-provider-chest"
+    )
 
-    if bays and bays["preservation-platform-unloading-bay"] then
+    inherit_capacity(
+        "logistic-container", "logistic-refrigerater-requester",
+        "logistic-container", "requester-chest"
+    )
+
+    inherit_capacity(
+        "logistic-container", "logistic-refrigerater-buffer",
+        "logistic-container", "buffer-chest"
+    )
+
+    -- Preservation wagon: match the normal cargo wagon.
+    inherit_capacity(
+        "cargo-wagon", "preservation-wagon",
+        "cargo-wagon", "cargo-wagon"
+    )
+
+    -- Space platform storage uses inventory_size_bonus instead.
+    -- These prototypes are only created with Space Age.
+    if mods["space-age"] then
         inherit_capacity(
-            "cargo-bay", "preservation-platform-unloading-bay",
-            "cargo-bay", "landing-pad-unloading-bay",
+            "cargo-bay", "preservation-platform-warehouse",
+            "cargo-bay", "cargo-bay",
             "inventory_size_bonus"
         )
+
+        -- The unloading bay is optional in the upstream mod.
+        local bays = data.raw["cargo-bay"]
+
+        if bays and bays["preservation-platform-unloading-bay"] then
+            inherit_capacity(
+                "cargo-bay", "preservation-platform-unloading-bay",
+                "cargo-bay", "landing-pad-unloading-bay",
+                "inventory_size_bonus"
+            )
+        end
     end
+
+    require("compatibility.py-progression")
 end
 
-require("compatibility.py-progression")
+-- Thermal prototypes are generated for every supported configuration.
+require("compatibility.thermal-prototypes")
