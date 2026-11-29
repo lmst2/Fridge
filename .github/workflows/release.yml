@@ -59,6 +59,7 @@ jobs:
             python scripts/release.py prepare
           fi
           version=$(python -c 'import json; print(json.load(open("info.json"))["version"])')
+          python scripts/audit_thermal_release.py "build/release/pyColdChainLogistics_$version.zip"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "## Release $version" >> "$GITHUB_STEP_SUMMARY"
           cat build/release/release-notes.md >> "$GITHUB_STEP_SUMMARY"

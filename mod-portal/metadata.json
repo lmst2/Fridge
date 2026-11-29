@@ -1,6 +1,6 @@
 {
   "title": "Py Cold Chain Logistics",
-  "summary": "Adds refrigerators, freezing warehouses, preservation wagons and inserters for spoilable items. Updated for Factorio 2.1 with Pyanodons and PyHardMode storage compatibility, plus upstream preservation and performance improvements.",
+  "summary": "Refrigeration Mk1–Mk3 (5×, 10×, 20×) for inserters, storage and wagons, plus powered deep-freezing warehouses. Supports Factorio 2.1, Space Age, Pyanodons and PyHardMode; existing cold-chain equipment remains usable.",
   "category": "content",
   "tags": [
     "logistics",

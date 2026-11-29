@@ -8,25 +8,30 @@ Refrigeration and preservation logistics for spoilable items in Factorio. The mo
 
 ## Features
 
-- **Refrigerators** — slow spoilage in ordinary storage. By default, items spoil at one fifth of the normal rate.
-- **Logistic refrigerators** — passive-provider, requester, and buffer variants.
-- **Freezing warehouse** — large, powered storage with its own configurable preservation rate. It preserves items only while its power system is operating.
-- **Preservation wagon** — a cargo wagon that slows spoilage during rail transport.
-- **Preservation inserters** — fast, long-handed, bulk, and stack variants that slow spoilage while holding items.
-- **Space Age cargo handling** — freezing cargo bays and, where supported, freezing unloading bays receive a deterministic share of the platform hub's expanded inventory. Only ranges allocated to this mod's freezing bays are preserved.
-- **Preservation scheduler** — preservation work is distributed across ticks using a workload budget and adaptive refresh intervals, rather than sweeping every tracked inventory in one tick.
+- **Refrigeration Mk1, Mk2 and Mk3** — equipment slows spoilage by 5×, 10× and 20× respectively, without a separate refrigeration power supply.
+- **Equipment-based progression** — research a refrigeration tier once. Every supported inserter, chest, logistic chest, cargo wagon or Py warehouse becomes eligible for that tier when its ordinary recipe is unlocked; either research order works. Each upgraded machine uses its preceding tier and tier-appropriate cooling units.
+- **Powered deep freezing** — a separate late-game technology unlocks deep-freezing warehouses. Their cold builds up gradually while supplied with electricity; spoilage stops at −100°C and resumes gradually as they warm during an outage.
+- **Space Age cargo handling** — legacy freezing cargo bays and, where supported, freezing unloading bays preserve only their allocated bonus slots in a platform hub.
+- **Preservation scheduler** — inventory and held-stack work is distributed across ticks; powered freezers share a single thermal state across all their inventory chunks.
 
-## Preservation behaviour
+## Refrigeration and freezing
 
-Each equipment category has an independent preservation-rate setting:
+| Research | Spoilage slowdown | Full Py science stage* | Standard science stage* |
+|---|---:|---|---|
+| Refrigeration Mk1 | 5× | Py1 | Logistic |
+| Refrigeration Mk2 | 10× | Logistic | Chemical |
+| Refrigeration Mk3 | 20× | Py2 | Production |
+| Freezing | Up to stopped | Py3 | Utility |
 
-- **Refrigerators and logistic refrigerators:** default 5.
-- **Preservation wagons:** default 10.
-- **Preservation inserters:** default 20.
-- **Freezing warehouses:** default 0, but preservation only operates while the warehouse has power.
-- **Space Age storage:** default 0, applied only to bonus slots allocated to this mod's freezing bays.
+\* Actual research costs and prerequisites include those of the required materials and equipment in the loaded mod pack.
 
-The scale is consistent across all five settings: **0** stops spoilage completely, **1** gives normal spoilage, and **2–100** slows spoilage by that factor. A setting change affects only its own equipment category. The new defaults apply when starting a game with default settings; configured rates are not forcibly reset. Saves upgrading from the legacy shared-rate version migrate their previous refrigerator rate to the new wagon and inserter settings.
+For example, after researching Mk1 and ordinary inserters, you can craft a refrigerated yellow inserter. If you later unlock bulk inserters, their Mk1 version becomes available automatically. Mk2 and Mk3 extend the same progression. Chest and wagon capacities, inserter speeds and other ordinary equipment properties are inherited from the final prototypes, including quality and compatibility changes. Passive refrigeration does not change the ordinary machine's own electrical requirements.
+
+Deep freezing is available for the Py basic warehouse (or a standalone warehouse without PyIndustry). At 0°C items spoil normally, at −50°C they last twice as long, at −90°C ten times as long, at −95°C twenty times as long, and at −100°C spoilage stops. At default settings a fully supplied freezer draws up to 30 MW while cooling, then needs 10 MW to maintain cold. Cooling from ambient takes approximately 150 game seconds; warming without power takes 300. PyHardMode increases capacity to 9 GJ and maintenance to 15 MW, with approximately 300 seconds to cool and 600 to warm. Native heat requirements still apply on freezing planets.
+
+### Existing saves
+
+All previously placed 1.1.0 and earlier equipment, recipes and technologies remain available. The existing rates (including custom settings), inventories, quality, blueprints, logistics requests and warehouse charge are retained. Legacy equipment continues using the original category-specific settings rather than automatically changing into a new Mk variant; no new research is granted automatically. The new Mk rates are fixed at their named tiers; the powered deep freezer follows its temperature rather than the legacy warehouse preservation-rate setting.
 
 Space Age freezing bays preserve only their allocated quality-adjusted ranges. Connected ordinary cargo bays advance the allocation, so freezing bays separated by ordinary bays retain distinct, non-consecutive ranges. The hub's native inventory and ranges allocated to ordinary bays are not preserved.
 
@@ -36,7 +41,7 @@ Space Age freezing bays preserve only their allocated quality-adjusted ranges. C
 
 ## In-game settings
 
-Settings are available in Factorio's Mod settings. Capacity settings may be hidden when Pyanodons compatibility supplies the corresponding capacity.
+Settings are available in Factorio's Mod settings. The five category rates below apply only to legacy equipment and Space Age storage; they do not modify the new Mk tiers or deep-freezing temperature curve. Capacity settings for legacy equipment may be hidden when Pyanodons compatibility supplies the corresponding capacity. New Mk equipment inherits ordinary prototype capacities.
 
 | Setting | Default | Purpose |
 |---|---:|---|
@@ -48,8 +53,8 @@ Settings are available in Factorio's Mod settings. Capacity settings may be hidd
 | Preservation Inserter Rate | 20 | Spoilage slowdown for items held by preservation inserters. Same 0–100 scale. |
 | Freezing Warehouse Rate | 0 | Spoilage rate inside powered freezing warehouses. Unpowered warehouses do not preserve items. |
 | Space Age Storage Rate | 0 | Spoilage rate in bonus slots allocated to this mod's freezing bays. |
-| Power Consumption | 10 MW | Freezing warehouse power consumption. |
-| Power Capacity | 3000 MJ | Freezing warehouse stored energy. |
+| Power Consumption | 10 MW | Base freezing warehouse maintenance power. New deep freezers draw up to three times maintenance while cooling; PyHardMode multiplies maintenance by 1.5. |
+| Power Capacity | 3000 MJ | Base stored energy; new deep freezers represent fully cold at this charge (tripled in PyHardMode). |
 | Preservation Budget per Tick | 200 slots | Target amount of inventory-slot work per tick. Lower values reduce the mod's steady processing cost; higher values refresh contents more often. |
 | Longest Refresh Gap | 300 ticks | Maximum interval between full preservation passes over a tracked container. |
 | Reaction Window | 30 ticks | How often the mod checks for items inserted by machines or robots. |
@@ -63,7 +68,7 @@ Large Factory Optimisation is off by default. Enabling it can reduce processing 
 - **Space Age:** optional. Adds the freezing cargo bay and, when the required prototype is available, the freezing unloading bay.
 - **PyIndustry:** supported without PyAlienLife. When PyIndustry is installed, the freezing warehouse inherits the capacity of `py-warehouse-basic`.
 - **PyAlienLife and PyPostProcessing:** when both are installed, refrigerator and logistic refrigerator capacities follow the corresponding vanilla chest prototypes after other mods (including PyHardMode) have modified them. The preservation wagon follows the vanilla cargo wagon capacity. PyIndustry warehouse capacity inheritance applies independently when PyIndustry is also installed.
-- **Full Pyanodons / PyHardMode:** progression follows the final Py science tree: basic refrigerators, preservation wagons and long-handed inserters at Py1; logistic refrigerators and fast inserters at logistic science; bulk inserters at Py2; powered freezing warehouses at Py3. The early recipes avoid nuclear fuel and higher-tier circuits; logistic refrigerators upgrade the corresponding ordinary chests. Existing inserter research is carried over to the split technologies when their new prerequisites are already researched. Power mechanics and capacities are unchanged. Partial Py installations retain their existing progression. For Py's optional decay mechanics, enable PyAE's `py-enable-decay` startup setting.
+- **Full Pyanodons / PyHardMode:** new refrigeration research follows Py1, logistic science and Py2, with separate freezing at Py3. An individual recipe also requires the ordinary equipment recipe; ingredient and science prerequisites follow the final loaded technology tree. Legacy research and recipes retain their original progression. For Py's optional decay mechanics, enable PyAE's `py-enable-decay` startup setting.
 - **Factorio-Tiberium:** optional. Outside the full Py progression, when its fuel-cell prototype is available, the refrigerator recipe uses the Tiberium fuel cell instead of the uranium fuel cell.
 
 The mod includes migrations for saves coming from Cold Chain Rework and for the preservation-inserter rename. Back up saves before changing between related mods or making a major mod change.
@@ -100,7 +105,7 @@ The repository uses [Factorio Test](https://github.com/GlassBricks/FactorioTest)
 
 The checked-in **factorio-test.json** configures the Space Age suite. **factorio-test-no-space-age.json** runs a base-game-only compatibility check; both root-level configurations share the repository-root **factorio-test.lock.json**. The standalone PyIndustry configuration is in **test-configs/pyindustry/factorio-test.json**, with its own **factorio-test.lock.json** to pin PyIndustry and its required dependencies separately. GitHub Actions uses the Factorio Test CLI 3.7.0 and Factorio headless 2.1.25.
 
-The additional full Py and PyHardMode configurations (`test-configs/py` and `test-configs/pyhard`) pin their complete mod sets. Because loading full Py exceeds the test CLI's fixed startup deadline, CI uses the native Factorio prototype dump to assert science tiers, recipe ingredient unlocks and inherited capacities, then verifies that a new save can be created with each pack. A CI-only test fixture enables PyAE's optional `py-enable-decay` startup setting; native Factorio then runs a focused refrigerator expiry test on four actual Py items at 1×, 5×, 10× and 20×, comparing against ordinary steel chests. The decay report records loaded item lifetimes, measured decay times and the first inventory observation delay. These are focused progression and refrigerator checks, not the full preservation runtime suite under Py.
+The additional full Py and PyHardMode configurations (`test-configs/py` and `test-configs/pyhard`) pin their complete mod sets. Because loading full Py exceeds the test CLI's fixed startup deadline, CI uses the native Factorio prototype dump to assert science tiers, recipe ingredient unlocks and inherited capacities, then verifies that a new save can be created with each pack. A CI-only test fixture enables PyAE's optional `py-enable-decay` startup setting; native Factorio then runs a focused refrigerator expiry test on four actual Py items at 1×, 5×, 10× and 20×, comparing against ordinary steel chests. The decay report records loaded item lifetimes, measured decay times and the first inventory observation delay for legacy refrigerators and the new Mk refrigerator/warehouse variants. These are focused progression, decay and freezer checks, not the full Space Age runtime suite under Py.
 
 To run the suite locally, install Node.js 18 or later and the CLI:
 
@@ -118,7 +123,7 @@ The **Factorio Tests** GitHub Actions workflow runs on pushes, pull requests, an
 
 These are download credentials only. They are separate from **FACTORIO_MOD_PORTAL_EDIT_API_KEY**, which is used by the Mod Portal information workflow. Each workflow run also publishes a summary with the counts and individual results of the tests. Test logs and the JSON test report are uploaded as a workflow artifact.
 
-The Full Py and PyHardMode jobs also create a save using the 1.0.2 source, then load it with the candidate. This exercises migration of configured preservation rates, existing inventory contents, warehouse charge and previously earned inserter research.
+All five configurations create saves using the actual 1.0.2 and 1.1.0 sources, upgrade to the candidate and reload. These tests assert legacy identities, configured rates, inventory contents, spoil ticks, quality, requests, trains, blueprints, charge and earned research. A new partially cooled freezer is included in the reload. Full Py and PyHardMode also run actual native cooling, outage and recovery cycles. The Space Age benchmark compares the tagged 1.1.0 scheduler and current scheduler using identical fully loaded 50/10 and 200/40 refrigerator/warehouse workloads, plus matched new-freezer workloads at both sizes and equal equipment counts for each new tier. Logs and artifacts report actual slot work per tick, queue size, refresh latency, native scheduler and power-pass profiler time, and one thermal state per freezer.
 
 ## Origins and credits
 
@@ -143,7 +148,7 @@ The public Mod Portal listing is maintained separately from this developer READM
 - `mod-portal/metadata.json` — title, summary, category, tags, licence, and source repository.
 - `mod-portal/description.md` — the long description shown on the Mod Portal.
 
-The **Update Mod Portal Information** workflow is manually triggered from GitHub Actions. Its default mode previews the information without sending anything. Select **Publish** only when you want to update the live listing. This workflow changes listing information only; it does not upload a mod release.
+The tracked listing describes the candidate redesign. Publish the listing only after the corresponding mod release is live. The **Update Mod Portal Information** workflow is manually triggered from GitHub Actions. Its default mode previews the information without sending anything. Select **Publish** only when you want to update the live listing. This workflow changes listing information only; it does not upload a mod release.
 
 To enable publishing:
 

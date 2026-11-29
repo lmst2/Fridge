@@ -4,30 +4,41 @@ Refrigeration and cold-chain logistics for spoilable items in Factorio 2.1. Pres
 
 ## Features
 
-- **Refrigerators** — slow item spoilage by 5× by default. The preservation rate is configurable.
-- **Logistic refrigerators** — passive-provider, requester and buffer variants for automated storage and distribution.
-- **Freezing warehouse** — large, powered storage with a configurable preservation rate. Preservation operates only while the warehouse has power.
-- **Preservation wagon** — refrigerated cargo transport that slows spoilage during rail journeys.
-- **Preservation inserters** — fast, long-handed and bulk variants keep spoilable items fresh while held. A stack variant is available with Space Age.
-- **Space Age cargo handling** — a freezing cargo bay and, where supported, a freezing unloading bay add bonus capacity to the platform hub. Factorio exposes one shared hub inventory, so this mod assigns connected bays deterministic ranges in ascending entity unit-number order. Only ranges allocated to this mod's freezing bays are preserved; the hub's original slots and ordinary cargo-bay ranges are not. Quality-scaled capacities and bays separated by ordinary cargo bays are accounted for.
-- **Distributed preservation processing** — preservation work is spread across ticks using a workload budget and refresh intervals, rather than processing every tracked inventory in one tick.
+- **Refrigeration Mk1, Mk2 and Mk3** — equipment slows spoilage by 5×, 10× and 20× respectively, without a separate refrigeration power supply.
+- **Equipment-based progression** — research a refrigeration tier once. Every supported inserter, chest, logistic chest, cargo wagon or Py warehouse becomes eligible for that tier when its ordinary recipe is unlocked; either research order works. Each upgraded machine uses its preceding tier and tier-appropriate cooling units.
+- **Powered deep freezing** — a separate late-game technology unlocks deep-freezing warehouses. Their cold builds up gradually while supplied with electricity; spoilage stops at −100°C and resumes gradually as they warm during an outage.
+- **Space Age cargo handling** — legacy freezing cargo bays and, where supported, freezing unloading bays preserve only their allocated bonus slots in a platform hub.
+- **Preservation scheduler** — inventory and held-stack work is distributed across ticks; powered freezers share a single thermal state across all their inventory chunks.
 
-## Preservation settings
+## Refrigeration and freezing
 
-Preservation rates are independently configurable for refrigerators and logistic refrigerators, preservation wagons, preservation inserters, powered freezing warehouses, and Space Age freezing-bay storage.
+| Research | Spoilage slowdown | Full Py science stage* | Standard science stage* |
+|---|---:|---|---|
+| Refrigeration Mk1 | 5× | Py1 | Logistic |
+| Refrigeration Mk2 | 10× | Logistic | Chemical |
+| Refrigeration Mk3 | 20× | Py2 | Production |
+| Freezing | Up to stopped | Py3 | Utility |
 
-All five settings use the same scale: **0** stops spoilage completely, **1** gives normal spoilage, and **2–100** slows spoilage by that factor. The defaults are 5 for refrigerators, 10 for wagons, 20 for inserters, and 0 for freezing warehouses and Space Age storage. A freezing warehouse preserves items only while it has power.
+\* Actual research costs and prerequisites include those of the required materials and equipment in the loaded mod pack.
 
-Configured rates are not forcibly reset. Saves upgrading from the legacy shared-rate version migrate their previous shared rate to the new wagon and inserter settings. Additional settings control storage capacities, freezing-warehouse power, the preservation workload budget, refresh intervals, how quickly machine-fed items are detected, and an optional large-factory optimisation.
+For example, after researching Mk1 and ordinary inserters, you can craft a refrigerated yellow inserter. If you later unlock bulk inserters, their Mk1 version becomes available automatically. Mk2 and Mk3 extend the same progression. Chest and wagon capacities, inserter speeds and other ordinary equipment properties are inherited from the final prototypes, including quality and compatibility changes. Passive refrigeration does not change the ordinary machine's own electrical requirements.
 
-On Space Age platforms, this mod allocates the shared hub inventory to connected cargo bays in entity unit-number order and preserves only the ranges assigned to its freezing bays. This is a deterministic mod-defined allocation, not a separate inventory for each bay.
+Deep freezing is available for the Py basic warehouse (or a standalone warehouse without PyIndustry). At 0°C items spoil normally, at −50°C they last twice as long, at −90°C ten times as long, at −95°C twenty times as long, and at −100°C spoilage stops. At default settings a fully supplied freezer draws up to 30 MW while cooling, then needs 10 MW to maintain cold. Cooling from ambient takes approximately 150 game seconds; warming without power takes 300. PyHardMode increases capacity to 9 GJ and maintenance to 15 MW, with approximately 300 seconds to cool and 600 to warm. Native heat requirements still apply on freezing planets.
 
-## Compatibility
+### Existing saves
+
+All previously placed 1.1.0 and earlier equipment, recipes and technologies remain available. The existing rates (including custom settings), inventories, quality, blueprints, logistics requests and warehouse charge are retained. Legacy equipment continues using the original category-specific settings rather than automatically changing into a new Mk variant; no new research is granted automatically. The new Mk rates are fixed at their named tiers; the powered deep freezer follows its temperature rather than the legacy warehouse preservation-rate setting.
+
+Space Age freezing bays preserve only their allocated quality-adjusted ranges. Connected ordinary cargo bays advance the allocation, so freezing bays separated by ordinary bays retain distinct, non-consecutive ranges. The hub's native inventory and ranges allocated to ordinary bays are not preserved.
+
+## Settings and compatibility
+
+Legacy equipment and Space Age storage retain their independent configurable preservation rates (0 stops spoilage; 1 is normal; 2–100 slows by the selected factor). New Mk rates and deep-freezer temperature-based preservation are independent of those settings. Other settings control legacy capacities, power, processing budgets, refresh intervals and optional large-factory optimisation.
 
 - **Factorio 2.1** — current supported game version.
 - **Space Age** — optional. Adds the freezing cargo bay and, when the required prototype is available, the freezing unloading bay.
 - **Pyanodons and PyHardMode** — when the relevant Pyanodons compatibility mods are installed, refrigerator capacities are inherited from the corresponding vanilla chest prototypes. With PyIndustry installed, the freezing warehouse inherits the Py warehouse capacity. Capacities are read from the final prototypes, so changes made by PyHardMode to those prototypes are inherited.
-- **Full Pyanodons / PyHardMode:** progression follows the final Py science tree: basic refrigerators, preservation wagons and long-handed inserters at Py1; logistic refrigerators and fast inserters at logistic science; bulk inserters at Py2; powered freezing warehouses at Py3. The early recipes avoid nuclear fuel and higher-tier circuits; logistic refrigerators upgrade the corresponding ordinary chests. Existing inserter research is carried over to the split technologies when their new prerequisites are already researched. Power mechanics and capacities are unchanged. Partial Py installations retain their existing progression. For Py's optional decay mechanics, enable PyAE's `py-enable-decay` startup setting.
+- **Full Pyanodons / PyHardMode:** refrigeration research follows Py1, logistic science and Py2, with deep freezing at Py3; each equipment variant also requires its ordinary recipe. Enable PyAE's `py-enable-decay` startup setting if you want Py spoilage.
 - **Factorio-Tiberium** — optional. Outside the full Py progression, when its fuel-cell prototype is available, the refrigerator recipe uses the Tiberium fuel cell instead of the uranium fuel cell.
 
 The mod includes migrations for saves coming from Cold Chain Rework and for the preservation-inserter rename. Back up saves before changing between related mods or making a major mod change.

@@ -746,7 +746,7 @@ function executor.check_warehouse_power(tick)
             local frozen = space_age and proxy.frozen or false
             cold.sample(state, proxy.energy, tick, frozen)
             local degrees = math.floor(state.level * 100)
-            if entry.entity.valid and (degrees ~= state.displayed or frozen ~= state.frozen) then
+            if (degrees ~= state.displayed or frozen ~= state.frozen) and entry.entity.valid then
                 state.displayed, state.frozen = degrees, frozen
                 entry.entity.custom_status = {
                     diode = degrees == 100 and defines.entity_status_diode.green

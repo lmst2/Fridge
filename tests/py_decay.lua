@@ -92,6 +92,7 @@ local function begin()
     state = {rate = rate, start = start, ordinary = ordinary, warm = warm, cases = cases}
 end
 
+local decay_done = false
 local function observe()
     local tick = game.tick
     local s = state
@@ -143,7 +144,7 @@ local function observe()
     rate_index = rate_index + 1
     if rate_index > #RATES then
         log("PY-DECAY PASS: legacy rates, fixed Mk refrigerator/warehouse tiers, four real Py items and natural controls")
-        script.finish_test(true)
+        decay_done = true
     end
 end
 
@@ -188,34 +189,58 @@ local function cold_trial()
     local t = trial
     if t.done then return end
     local elapsed = game.tick - t.start
+    local charge_ticks = math.ceil(t.capacity / (2 * t.maintenance) * 60)
+    local warm_ticks = math.ceil(t.capacity / t.maintenance * 60)
+    local outage_tick = charge_ticks + 120
     if elapsed == 60 then
         t.charge = t.proxy.energy
         assert(math.abs(t.charge - t.maintenance * 2) < t.maintenance * 0.15,
             "Wrong native charging power: " .. t.charge)
         assert(t.entry.cold_state.level > 0 and t.entry.cold_state.level < 0.02)
-        t.proxy.energy = t.capacity
+    elseif elapsed == charge_ticks + 60 then
+        assert(t.proxy.energy >= t.capacity * 0.999, "Native freezer did not reach full cold on schedule")
+        assert(t.entry.cold_state.level >= 0.999)
         assert(t.stack.set_stack{name = ITEM_NAMES[1], count = 1})
         t.stack.spoil_tick = game.tick + REMAINING
-    elseif elapsed == 120 then
-        assert(t.proxy.energy == t.capacity and t.entry.cold_state.level == 1)
+    elseif elapsed == outage_tick then
+        assert(t.proxy.energy >= t.capacity * 0.999 and t.entry.cold_state.level >= 0.999)
         t.baseline = t.stack.spoil_tick
         t.generator.destroy()
-    elseif elapsed == 180 then
+    elseif elapsed == outage_tick + 60 then
         local loss = t.capacity - t.proxy.energy
         assert(math.abs(loss - t.maintenance) < t.maintenance * 0.15,
             "Wrong native thermal loss: " .. loss)
         assert(t.entry.cold_state.level < 1 and t.entry.cold_state.level > 0.99)
         assert(t.stack.valid_for_read and t.stack.spoil_tick > t.baseline,
             "Tail chunk stopped preserving immediately on power cut")
-        log(("PY-DECAY COLD PASS: capacity=%g J charge=%g J/s loss=%g J/s temperature=%.3fC"):format(
-            t.capacity, t.charge, loss, -100 * t.entry.cold_state.level))
+        t.loss = loss
+    elseif elapsed == outage_tick + warm_ticks + 60 then
+        assert(t.proxy.energy <= t.maintenance / 60 and t.entry.cold_state.level <= 0.001,
+            "Native freezer did not warm to ambient on schedule")
+        local pos = t.freezer.position
+        t.generator = assert(surface.create_entity{
+            name = "electric-energy-interface", position = {x = pos.x + 8, y = pos.y},
+            force = t.freezer.force,
+        })
+        t.generator.power_production = 100000000
+        t.generator.power_usage = 0
+        t.generator.energy = t.generator.electric_buffer_size
+    elseif elapsed == outage_tick + warm_ticks + 120 then
+        assert(t.entry.cold_state.level > 0 and t.entry.cold_state.level < 0.02,
+            "Freezer did not resume cooling after an outage")
+        log(("PY-DECAY COLD PASS: capacity=%g J charge=%g J/s loss=%g J/s charge_ticks=%d warm_ticks=%d restored_temperature=%.3fC"):format(
+            t.capacity, t.charge, t.loss, charge_ticks, warm_ticks, -100 * t.entry.cold_state.level))
         t.freezer.destroy{raise_destroy = true}
         t.pole.destroy()
+        t.generator.destroy()
         t.done = true
     end
 end
 
 script.on_nth_tick(1, function()
     cold_trial()
-    if state then observe() else begin() end
+    if not decay_done then
+        if state then observe() else begin() end
+    end
+    if decay_done and trial.done then script.finish_test(true) end
 end)

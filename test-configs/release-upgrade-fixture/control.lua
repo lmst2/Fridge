@@ -216,6 +216,10 @@ local function snapshot()
     for _, w in ipairs(storage.warehouses) do
         w.energy = assert(w.entity.surface.find_entity("warehouse-power-proxy", w.entity.position)).energy
     end
+    if storage.new_freezer then
+        storage.new_energy = assert(storage.new_freezer.surface.find_entity(
+            "cold-chain-power-proxy", storage.new_freezer.position)).energy
+    end
     storage.earned = {}
     for _, name in ipairs{"player", "upgrade-prerequisites-missing", "upgrade-unresearched"} do
         local force = game.forces[name]
@@ -266,6 +270,16 @@ local function verify(upgrading)
         assert(math.abs(w.energy - proxy.energy) <= 500000, "Warehouse charge changed excessively")
         assert(#w.entity.surface.find_entities_filtered{name = "warehouse-power-proxy", position = w.entity.position} == 1,
             "Duplicate warehouse power proxy")
+    end
+    if not upgrading then
+        local freezer = assert(storage.new_freezer)
+        local proxy = assert(freezer.surface.find_entity("cold-chain-power-proxy", freezer.position))
+        assert(math.abs(proxy.energy - storage.new_energy) <= 500000,
+            "New freezer charge changed across a normal reload")
+        assert(proxy.energy > 0 and proxy.energy < proxy.electric_buffer_size,
+            "New freezer did not retain partial cold")
+        assert(#freezer.surface.find_entities_filtered{name = "cold-chain-power-proxy", position = freezer.position} == 1,
+            "Duplicate new freezer proxy")
     end
     assert(#storage.wagon.train.carriages == 2 and storage.wagon.train.manual_mode, "Train configuration changed")
     if storage.platform_bay then assert(storage.platform_bay.cargo_bay_connection_owner == storage.hub) end
@@ -336,6 +350,12 @@ else
             verify(true)
             storage.checked = game.tick
             storage.initial_spoil_tick = stack_of(storage.fridge).spoil_tick
+            local name = prototypes.entity["freezing-py-warehouse-basic"] and "freezing-py-warehouse-basic" or "freezing-warehouse"
+            local freezer = record(create(game.surfaces.nauvis, name, 84, 0))
+            local proxy = assert(freezer.surface.find_entity("cold-chain-power-proxy", freezer.position))
+            proxy.energy = proxy.electric_buffer_size / 2
+            storage.new_freezer = freezer
+            fill(freezer, defines.inventory.chest, #freezer.get_inventory(defines.inventory.chest))
 
             -- Recipe entitlements must survive the engine's effect reset.
             local waiting = game.forces["upgrade-prerequisites-missing"]
