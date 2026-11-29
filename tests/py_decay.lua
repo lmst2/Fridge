@@ -4,6 +4,7 @@
 -- merely whether its displayed freshness increases.
 local config = require("script.config")
 local research_test = require("tests.thermal_research")
+local storage_test = require("tests.storage")
 local executor = require("script.executor")
 local scheduler = require("script.scheduler")
 
@@ -17,6 +18,8 @@ local state
 local rate_index = 1
 
 local function create(surface, name, x)
+    surface.request_to_generate_chunks({x, 0}, 1)
+    surface.force_generate_chunk_requests()
     local position = assert(surface.find_non_colliding_position(name, {x, 0}, 64, 1),
         "No position for " .. name)
     return assert(surface.create_entity{
@@ -29,6 +32,8 @@ local function begin()
     assert(settings.startup["py-enable-decay"].value, "Py decay must be enabled")
     if rate_index == 1 then
         research_test.run()
+        storage_test.run()
+        log("PY-DECAY storage matrix PASS")
         log("PY-DECAY research matrix PASS")
         assert(config.rates.fridge == 5 and config.rates.wagon == 10
             and config.rates.inserter == 20 and config.rates.warehouse == 0
@@ -88,6 +93,16 @@ local function begin()
         -- warehouse capacity rather than measuring only the first chunk.
         add_case(create(surface, "refrigerated-py-warehouse-basic-mk" .. tier, 28),
             rate, true)
+        -- Cover all new sizes and the actual logistic inventory path. Keep
+        -- the cases spread out and use the last chunk of each large entity.
+        for index, ordinary in ipairs({
+            "storage-chest", "active-provider-chest", "py-shed-basic",
+            "py-storehouse-basic", "py-deposit-basic", "py-warehouse-requester",
+            "py-deposit-buffer",
+        }) do
+            add_case(create(surface, "refrigerated-" .. ordinary .. "-mk" .. tier,
+                -16 * index), rate, true)
+        end
     end
     state = {rate = rate, start = start, ordinary = ordinary, warm = warm, cases = cases}
 end

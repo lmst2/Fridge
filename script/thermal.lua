@@ -21,11 +21,35 @@ thermal.equipment = {
     { ordinary = "stack-inserter",         type = "inserter",           kind = "inserter",  units = 4, mod = "space-age" },
     { ordinary = "steel-chest",            type = "container",          kind = "container", units = 4 },
     { ordinary = "passive-provider-chest", type = "logistic-container", kind = "container", units = 4 },
+    { ordinary = "active-provider-chest",  type = "logistic-container", kind = "container", units = 4 },
+    { ordinary = "storage-chest",          type = "logistic-container", kind = "container", units = 4 },
     { ordinary = "requester-chest",        type = "logistic-container", kind = "container", units = 4 },
     { ordinary = "buffer-chest",           type = "logistic-container", kind = "container", units = 4 },
     { ordinary = "cargo-wagon",            type = "cargo-wagon",         kind = "container", units = 8 },
-    { ordinary = "py-warehouse-basic",     type = "container",          kind = "container", units = 24, mod = "pyindustry", freezing = true },
 }
+
+-- PyIndustry has four explicit storage families, each with ordinary and
+-- five logistic counterparts. Cooling costs follow the relative building
+-- costs (20/40/60/80 steel in the original basic recipes), keeping the
+-- existing warehouse's 24 units. PyHard capacity reductions do not make
+-- refrigeration hardware cheaper; logistics hardware is paid by the base
+-- equipment recipe. Only the basic warehouse can be deep-frozen.
+for _, family in ipairs({
+    {name = "shed", units = 8},
+    {name = "storehouse", units = 16},
+    {name = "warehouse", units = 24},
+    {name = "deposit", units = 32},
+}) do
+    for _, role in ipairs({"basic", "passive-provider", "active-provider", "storage", "requester", "buffer"}) do
+        thermal.equipment[#thermal.equipment + 1] = {
+            ordinary = "py-" .. family.name .. "-" .. role,
+            type = role == "basic" and "container" or "logistic-container",
+            kind = "container",
+            units = family.units, mod = "pyindustry",
+            freezing = family.name == "warehouse" and role == "basic",
+        }
+    end
+end
 
 -- AAI discovers its native loader family by name and companion pipe.
 -- Collect only available ordinary AAI loader-1x1 prototypes, once per stage.

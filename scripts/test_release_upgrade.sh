@@ -15,8 +15,8 @@ from pathlib import Path
 
 info, mod_list = map(Path, sys.argv[1:])
 data = json.loads(info.read_text())
-if tuple(map(int, data["version"].split("."))) <= (1, 1, 0):
-    data["version"] = "1.1.1"
+if tuple(map(int, data["version"].split("."))) <= (1, 2, 0):
+    data["version"] = "1.2.1"
 info.write_text(json.dumps(data))
 data = json.loads(mod_list.read_text())
 mods = {entry["name"]: entry for entry in data["mods"]}
@@ -65,7 +65,7 @@ save_on_server() {
     grep -E "RELEASE-(SEED|UPGRADE)" "$logfile"
 }
 
-for entry in "1.0.2 019b38553759d02c373eb653189fd6bdc2e2ff55" "1.1.0 a68e9c1f4c05dade9f70f8312c2198096bb6c5ad"; do
+for entry in "1.0.2 019b38553759d02c373eb653189fd6bdc2e2ff55" "1.1.0 a68e9c1f4c05dade9f70f8312c2198096bb6c5ad" "1.2.0 361c87adbabede45fe4a465480f21ed8a8ee162f"; do
     read -r version previous <<< "$entry"
     history="$dir/previous-$version"
     git fetch --no-tags --depth=1 origin "$previous"

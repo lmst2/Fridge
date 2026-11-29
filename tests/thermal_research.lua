@@ -158,6 +158,26 @@ function research_test.run()
         assert(not a.recipes["preservation-platform-warehouse"].enabled)
     end
 
+    -- Repeat the ordinary-first order for the entire equipment matrix,
+    -- not only fast inserters. This catches the late logistics/warehouse
+    -- gates and verifies that higher tiers respect the cumulative chain.
+    b.reset()
+    for ordinary in pairs(ordinary_names) do
+        if not b.recipes[ordinary].enabled then
+            set_tech(b, assert(producers[ordinary]), true)
+        end
+    end
+    check_matrix(b)
+    for tier = 1, thermal.active_tiers do
+        set_tech(b, thermal.tiers[tier].id, true)
+        for _, equipment in ipairs(thermal.equipment) do
+            if ordinary_names[equipment.ordinary] then
+                assert(b.recipes[thermal.variant_name(equipment, tier)].enabled,
+                    "Ordinary-first unlock failed: " .. equipment.ordinary)
+            end
+        end
+    end
+
     -- Reset and merge are separate lifecycle events; assert the resulting
     -- force's actual recipe state rather than assuming merge semantics.
     b.reset()

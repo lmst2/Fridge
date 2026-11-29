@@ -8,6 +8,17 @@ local rates = {
     ["fridge-warehouse-freeze-rate"] = 3,
     ["fridge-platform-freeze-rate"] = 4,
 }
+local new_storage = {"active-provider-chest", "storage-chest"}
+if script.active_mods["pyindustry"] then
+    for _, family in ipairs{"shed", "storehouse", "warehouse", "deposit"} do
+        for _, role in ipairs{"basic", "passive-provider", "active-provider", "storage", "requester", "buffer"} do
+            if family ~= "warehouse" or role ~= "basic" then
+                new_storage[#new_storage + 1] = "py-" .. family .. "-" .. role
+            end
+        end
+    end
+end
+
 local legacy_techs = {
     "refrigerater", "logistic-refrigerater", "preservation-wagon",
     "preservation-fast-inserter", "preservation-long-inserter-tech",
@@ -124,7 +135,7 @@ end
 
 script.on_init(function()
     local version = script.active_mods.pyColdChainLogistics
-    assert(version == "1.0.2" or version == "1.1.0", "Fixture must initialise with a published release")
+    assert(version == "1.0.2" or version == "1.1.0" or version == "1.2.0", "Fixture must initialise with a published release")
     storage.old_version = version
     for name, value in pairs(rates) do
         if settings.global[name] then
@@ -203,6 +214,39 @@ script.on_init(function()
     local waiting = game.create_force("upgrade-prerequisites-missing")
     research(waiting, "preservation-fast-inserter")
     game.create_force("upgrade-unresearched")
+
+    if version == "1.2.0" then
+        -- Use the published 1.2.0 source with Mk1/Mk2 already researched.
+        -- Unlock ordinary storage through the real final technology effects,
+        -- since its research gates differ between the tested mod packs.
+        local wanted = {}
+        for _, name in ipairs(new_storage) do wanted[name] = true end
+        wanted["requester-chest"] = true
+        for _, tech in pairs(ready.technologies) do
+            for _, effect in pairs(tech.prototype.effects or {}) do
+                if effect.type == "unlock-recipe" and wanted[effect.recipe] then
+                    tech.researched = true
+                end
+            end
+        end
+        for name in pairs(wanted) do
+            assert(ready.recipes[name].enabled, "Missing historical ordinary storage " .. name)
+        end
+        research(ready, "cold-chain-refrigeration-mk1")
+        research(ready, "cold-chain-refrigeration-mk2")
+        assert(ready.recipes["refrigerated-requester-chest-mk2"].enabled)
+        local mk_requester = record(create(surface, "refrigerated-requester-chest-mk2",
+            48, 0, quality))
+        storage.mk_requester = mk_requester
+        local point = assert(mk_requester.get_requester_point())
+        local section = point.get_section(1) or point.add_section()
+        section.set_slot(1, {value = {type = "item", name = "iron-plate",
+            quality = "normal", comparator = "="}, min = 7})
+        fill(mk_requester, defines.inventory.chest, #mk_requester.get_inventory(defines.inventory.chest))
+        -- A different force has thermal research but no ordinary storage
+        -- access; it must not receive the player's new recipes.
+        research(waiting, "cold-chain-refrigeration-mk1")
+    end
 end)
 
 local function snapshot()
@@ -256,7 +300,7 @@ local function verify(upgrading)
             and stack.quality.name == slot.quality, "Inventory item lost or changed")
         -- A save is taken at the end of a tick and the test resumes on the
         -- next tick. No refresh should be granted for an unobserved interval.
-        if upgrading then
+        if upgrading and storage.old_version ~= "1.2.0" then
             assert(stack.spoil_tick == slot.spoil_tick, "Spoil tick reset across configuration")
         else
             -- Normal reload keeps the timing state; if a scheduled visit
@@ -285,6 +329,10 @@ local function verify(upgrading)
     if storage.platform_bay then assert(storage.platform_bay.cargo_bay_connection_owner == storage.hub) end
     local slot = assert(storage.requester.get_requester_point().get_section(1).get_slot(1))
     assert(slot.value.name == "iron-plate" and slot.min == 12, "Logistic request changed")
+    if storage.mk_requester then
+        local req = storage.mk_requester.get_requester_point().get_section(1).get_slot(1)
+        assert(req.value.name == "iron-plate" and req.min == 7, "Mk logistic request changed")
+    end
     local bp = storage.blueprint_inv[1].get_blueprint_entities()
     assert(#bp == 3 and bp[1].name == "refrigerater" and bp[2].name == "preservation-warehouse"
         and bp[3].name == "preservation-fast-inserter", "Legacy blueprint changed")
@@ -297,7 +345,20 @@ local function verify(upgrading)
         for recipe in pairs(state.recipes) do
             assert(force.recipes[recipe].enabled, "Earned recipe lost: " .. name .. " " .. recipe)
         end
-        for tier = 1, 3 do assert(not force.technologies["cold-chain-refrigeration-mk" .. tier].researched) end
+        for tier = 1, 3 do
+            local earned = storage.old_version == "1.2.0" and
+                ((name == "player" and tier <= 2) or (name == "upgrade-prerequisites-missing" and tier == 1))
+            assert(force.technologies["cold-chain-refrigeration-mk" .. tier].researched == earned,
+                "Previously earned thermal research changed")
+            for _, ordinary in ipairs(new_storage) do
+                local recipe = assert(force.recipes["refrigerated-" .. ordinary .. "-mk" .. tier])
+                local expected = earned and force.recipes[ordinary].enabled
+                assert(recipe.enabled == expected, "Incorrect migrated storage recipe " .. name .. " " .. recipe.name)
+                if storage.old_version == "1.2.0" and name == "player" and tier <= 2 then
+                    assert(recipe.enabled, "Previously researched storage upgrade not unlocked: " .. recipe.name)
+                end
+            end
+        end
         assert(not force.technologies["cold-chain-freezing"].researched, "Unearned freezing research")
         local platform = force.technologies["cold-chain-platform-freezing"]
         if platform then

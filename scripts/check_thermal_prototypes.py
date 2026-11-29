@@ -12,9 +12,17 @@ EQUIPMENT = {
     "bulk-inserter": ("inserter", 2),
     "steel-chest": ("container", 4),
     "passive-provider-chest": ("logistic-container", 4),
+    "active-provider-chest": ("logistic-container", 4),
+    "storage-chest": ("logistic-container", 4),
     "requester-chest": ("logistic-container", 4),
     "buffer-chest": ("logistic-container", 4),
     "cargo-wagon": ("cargo-wagon", 8),
+}
+
+PY_STORAGE = {
+    f"py-{family}-{role}": ("container" if role == "basic" else "logistic-container", units)
+    for family, units in (("shed", 8), ("storehouse", 16), ("warehouse", 24), ("deposit", 32))
+    for role in ("basic", "passive-provider", "active-provider", "storage", "requester", "buffer")
 }
 
 PY_PACKS = [
@@ -29,7 +37,8 @@ BASE_PACKS = [
 ]
 MECHANICAL_FIELDS = (
     "collision_box", "collision_mask", "selection_box", "inventory_size",
-    "logistic_mode", "trash_inventory_size", "rotation_speed", "extension_speed",
+    "logistic_mode", "trash_inventory_size", "max_logistic_slots", "inventory_type",
+    "rotation_speed", "extension_speed",
     "energy_per_movement", "energy_per_rotation", "energy_source",
     "pickup_position", "insert_position", "stack_size_bonus",
     "max_health", "heating_energy", "surface_conditions",
@@ -76,7 +85,7 @@ def check(data, full_py, industry, space_age):
     items = {**data["item"], **data.get("item-with-entity-data", {})}
     equipment = dict(EQUIPMENT)
     if industry:
-        equipment["py-warehouse-basic"] = ("container", 24)
+        equipment.update(PY_STORAGE)
     if space_age:
         equipment["stack-inserter"] = ("inserter", 4)
 
@@ -238,6 +247,20 @@ def check(data, full_py, industry, space_age):
 
     for name in expected:
         assert not unlocks[name], (name, unlocks[name])
+
+    # The ordinary equipment gate must be real, visible and independent of
+    # thermal research. Verify it against the final loaded technology tree.
+    for ordinary, (kind, units) in equipment.items():
+        if kind not in ("container", "logistic-container"):
+            continue
+        base_recipe = recipes[ordinary]
+        gates = sorted(t for t in unlocks[ordinary]
+                       if not tech[t].get("hidden", False) and tech[t].get("enabled", True))
+        assert base_recipe.get("enabled", True) or gates, (ordinary, "No ordinary equipment unlock")
+        print(f"STORAGE {ordinary}: {data[kind][ordinary]['inventory_size']} slots, "
+              f"{units} cooling units, ordinary gate: {', '.join(gates) or 'default'}; "
+              f"ordinary ingredients: {quantities(base_recipe['ingredients'])}")
+
     if not industry:
         name = "freezing-warehouse"
         assert items[name]["place_result"] == name

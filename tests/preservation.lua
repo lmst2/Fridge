@@ -640,6 +640,50 @@ describe("preservation runtime", function()
         end)
     end)
 
+    test("new logistic chest tiers preserve quality-scaled tail slots", function()
+        local entries, stacks, baselines = {}, {}, {}
+        local start = game.tick
+        for _, ordinary in ipairs({"storage-chest", "active-provider-chest"}) do
+            for tier = 1, 3 do
+                local name = "refrigerated-" .. ordinary .. "-mk" .. tier
+                local surface = game.surfaces.nauvis
+                next_position = next_position + 1
+                local position = assert(surface.find_non_colliding_position(name,
+                    {x = next_position * 12, y = 0}, 32, 1))
+                local entity = register_fixture(assert(surface.create_entity{
+                    name = name, position = position, quality = "rare",
+                    force = game.forces.player, raise_built = true,
+                }))
+                local inv = entity.get_inventory(defines.inventory.chest)
+                assert(#inv == prototypes.entity[ordinary].get_inventory_size(
+                    defines.inventory.chest, "rare"))
+                local stack = add_spoilable_at(inv, #inv)
+                executor.probe_remove(entity.unit_number)
+                local keys = scheduler.chunk_keys(entity.unit_number)
+                assert(#keys > 1, "Rare chest did not exercise chunking")
+                for _, key in ipairs(keys) do
+                    local entry = scheduler.entry_for(key)
+                    assert(executor.process_entry(entry, start) <= config.MAX_ENTRY_SLOTS)
+                    scheduler.schedule_at(entry, start, 1000)
+                end
+                entries[#entries + 1] = scheduler.entry_for(keys[#keys])
+                stacks[#stacks + 1] = stack
+                baselines[#baselines + 1] = stack.spoil_tick
+            end
+        end
+        after_ticks(100, function()
+            local now = game.tick
+            for i, entry in ipairs(entries) do
+                local rate = entry.fixed_rate
+                assert(entry.last == start)
+                executor.process_entry(entry, now)
+                local aged = math.floor(now / rate) - math.floor(start / rate)
+                assert(stacks[i].spoil_tick == baselines[i] + now - start - aged,
+                    entry.entity.name .. ": wrong tail-slot recovery")
+            end
+        end)
+    end)
+
     test("fixed Mk tiers preserve chests, inserter hands and train-discovered wagons", function()
         local entries, stacks, baselines, rates, chest_counts, chest_work = {}, {}, {}, {}, {}, {}
         local start = game.tick

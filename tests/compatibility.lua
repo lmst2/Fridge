@@ -2,6 +2,7 @@
 
 local config = require("script.config")
 local research_test = require("tests.thermal_research")
+local storage_test = require("tests.storage")
 
 test("the refrigeration mod loads in the selected game configuration", function()
     assert(prototypes.entity["refrigerater"],
@@ -60,4 +61,8 @@ end)
 
 test("thermal equipment recipes follow actual per-force research in both orders", function()
     research_test.run()
+end)
+
+test("refrigerated storage inherits capacity, logistics and bounded passive chunks", function()
+    storage_test.run()
 end)
