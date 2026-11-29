@@ -138,13 +138,13 @@ def audit_thermal_inputs(recipes, unlocks, producers, ancestors, science):
 
 def check(data):
     technologies, recipes = data["technology"], data["recipe"]
-    unlocks, producers = defaultdict(set), defaultdict(set)
+    unlocks, visible_unlocks, producers = defaultdict(set), defaultdict(set), defaultdict(set)
     for tech_name, tech in technologies.items():
-        if not tech.get("enabled", True) or tech.get("hidden", False):
-            continue
         for effect in tech.get("effects", []):
             if effect["type"] == "unlock-recipe":
                 unlocks[effect["recipe"]].add(tech_name)
+                if tech.get("enabled", True) and not tech.get("hidden", False):
+                    visible_unlocks[effect["recipe"]].add(tech_name)
     for recipe_name, recipe in recipes.items():
         if recipe.get("hidden", False):
             continue
@@ -168,6 +168,7 @@ def check(data):
 
     for tech_name, (tier, recipe_names) in EXPECTED.items():
         tech = technologies[tech_name]
+        assert tech.get("hidden") and not tech.get("enabled", True), tech_name
         packs = science(tech_name)
         assert packs == set(SCIENCE[:tier]), (tech_name, packs)
         prereqs = ancestors(tech_name)
@@ -207,7 +208,7 @@ def check(data):
         print(f"PASS {target}: {actual} slots, matching {source}")
     print("PASS: 7 technologies, 9 recipe unlocks and ingredient prerequisites, "
           "and 6 inherited capacities.")
-    audit_thermal_inputs(recipes, unlocks, producers, ancestors, science)
+    audit_thermal_inputs(recipes, visible_unlocks, producers, ancestors, science)
 
 
 if __name__ == "__main__":

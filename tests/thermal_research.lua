@@ -47,6 +47,26 @@ function research_test.run()
         names[tier] = "refrigerated-fast-inserter-mk" .. tier
     end
 
+    -- Retired technology is hidden at the prototype level and disabled on
+    -- a fresh force. Its original recipes must not be automatically granted.
+    local hidden = prototypes.get_technology_filtered{{filter = "hidden"}}
+    for _, name in ipairs{
+        "refrigerater", "logistic-refrigerater", "preservation-warehouse-tech",
+        "preservation-wagon", "preservation-fast-inserter",
+        "preservation-long-inserter-tech", "preservation-bulk-inserter-tech",
+        "preservation-platform-warehouse",
+    } do
+        local technology = a.technologies[name]
+        if technology then
+            assert(hidden[name] and not technology.enabled and not technology.researched,
+                "Retired technology is visible or enabled: " .. name)
+            for _, effect in pairs(technology.prototype.effects) do
+                if effect.type == "unlock-recipe" then
+                    assert(not a.recipes[effect.recipe].enabled, "Legacy recipe leaked: " .. effect.recipe)
+                end
+            end
+        end
+    end
     check_matrix(a)
     check_matrix(b)
     assert(not a.recipes[fast].enabled and not b.recipes[fast].enabled,
@@ -120,6 +140,23 @@ function research_test.run()
     assert(not freezer.enabled)
     set_tech(a, "cold-chain-freezing", true)
     assert(freezer.enabled)
+
+    if script.active_mods["space-age"] then
+        local platform = assert(a.technologies["cold-chain-platform-freezing"])
+        assert(platform.enabled and not hidden[platform.name])
+        for _, recipe in ipairs{"cold-chain-freezing-cargo-bay", "cold-chain-freezing-unloading-bay"} do
+            if a.recipes[recipe] then assert(not a.recipes[recipe].enabled) end
+        end
+        set_tech(a, platform.name, true)
+        assert(a.recipes["cold-chain-freezing-cargo-bay"].enabled)
+        if a.recipes["cold-chain-freezing-unloading-bay"] then
+            assert(a.recipes["cold-chain-freezing-unloading-bay"].enabled)
+        end
+        assert(not a.recipes["preservation-platform-warehouse"].enabled)
+        a.reset_technology_effects()
+        assert(a.recipes["cold-chain-freezing-cargo-bay"].enabled)
+        assert(not a.recipes["preservation-platform-warehouse"].enabled)
+    end
 
     -- Reset and merge are separate lifecycle events; assert the resulting
     -- force's actual recipe state rather than assuming merge semantics.

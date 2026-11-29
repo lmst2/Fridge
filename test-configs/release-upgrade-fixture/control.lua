@@ -299,6 +299,11 @@ local function verify(upgrading)
         end
         for tier = 1, 3 do assert(not force.technologies["cold-chain-refrigeration-mk" .. tier].researched) end
         assert(not force.technologies["cold-chain-freezing"].researched, "Unearned freezing research")
+        local platform = force.technologies["cold-chain-platform-freezing"]
+        if platform then
+            assert(not platform.researched and not force.recipes["cold-chain-freezing-cargo-bay"].enabled,
+                "Unearned platform freezing research")
+        end
     end
     local early = game.forces["upgrade-unresearched"]
     assert(not early.recipes["preservation-fast-inserter"].enabled, "Recipe leaked to an unresearched force")

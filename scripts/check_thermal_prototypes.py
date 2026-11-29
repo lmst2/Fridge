@@ -96,6 +96,43 @@ def check(data, full_py, industry, space_age):
         if next_upgrade:
             assert entity["fast_replaceable_group"] == data[kind][next_upgrade]["fast_replaceable_group"]
 
+    # Legacy research remains present with unchanged effects, but it no
+    # longer appears in the visible progression or unlocks on fresh forces.
+    retired = {
+        "refrigerater", "logistic-refrigerater", "preservation-warehouse-tech",
+        "preservation-wagon", "preservation-fast-inserter",
+        "preservation-long-inserter-tech", "preservation-bulk-inserter-tech",
+        "preservation-platform-warehouse",
+    } & tech.keys()
+    for name in retired:
+        assert tech[name]["hidden"] and not tech[name].get("enabled", True), name
+        for effect in tech[name].get("effects", []):
+            if effect["type"] == "unlock-recipe":
+                assert not recipes[effect["recipe"]].get("enabled", True), effect
+    for name, technology in tech.items():
+        if not technology.get("hidden", False) and technology.get("enabled", True):
+            assert not retired.intersection(technology.get("prerequisites", [])), name
+
+    if space_age:
+        platform = tech["cold-chain-platform-freezing"]
+        assert not platform.get("hidden", False) and platform.get("enabled", True)
+        assert {"cold-chain-freezing", "space-platform"} <= set(platform["prerequisites"])
+        freezer = "freezing-py-warehouse-basic" if industry else "freezing-warehouse"
+        bays = {"preservation-platform-warehouse": ("cold-chain-freezing-cargo-bay", "cargo-bay")}
+        if "preservation-platform-unloading-bay" in recipes:
+            bays["preservation-platform-unloading-bay"] = (
+                "cold-chain-freezing-unloading-bay", "landing-pad-unloading-bay")
+            assert "landing-pad-unloading-bay" in platform["prerequisites"]
+        assert {e["recipe"] for e in platform["effects"]} == {v[0] for v in bays.values()}
+        for old, (new, ordinary) in bays.items():
+            assert quantities(recipes[old]["ingredients"]) == {
+                "preservation-warehouse": 1, ordinary: 1}
+            assert quantities(recipes[new]["ingredients"]) == {freezer: 1, ordinary: 1}
+            assert quantities(recipes[new]["results"]) == {old: 1}
+            assert not recipes[new].get("enabled", True)
+        print("PASS visible Space Age freezing bays use the new freezer and retain legacy recipes.")
+    print(f"PASS {len(retired)} retired research prototypes are hidden and disabled by default.")
+
     # Each tier's research must grant access to its actual manufacturing
     # materials, and the equipment recipes must have no static unlocks yet.
     unlocks, producers = defaultdict(set), defaultdict(set)
@@ -142,6 +179,7 @@ def check(data, full_py, industry, space_age):
         assert not t.get("hidden", False), tech_name
         assert t.get("enabled", True), tech_name
         prior = ancestors(tech_name)
+        assert not prior.intersection(retired), tech_name
         assert tech_name not in prior and (previous is None or previous in prior), tech_name
         assert science(tech_name) == packs, (tech_name, science(tech_name), packs)
         assert all(science(p) <= packs for p in prior), tech_name

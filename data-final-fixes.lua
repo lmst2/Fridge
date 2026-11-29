@@ -100,3 +100,6 @@ end
 
 -- Thermal prototypes are generated for every supported configuration.
 require("compatibility.thermal-prototypes")
+
+-- Retire the old research tree only after all compatibility prototypes exist.
+require("compatibility.retire-legacy-research")
